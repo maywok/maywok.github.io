@@ -37,7 +37,12 @@ import { createLivingRoomSceneRuntime } from './core/livingRoomSceneRuntime.js';
 import { bindLivingRoomInteractionBindings } from './core/livingRoomInteractionBindings.js';
 import { createLivingRoomTerminalTypingController } from './core/livingRoomTerminalTypingController.js';
 import { createLivingRoomTapeNode } from './core/livingRoomTapeNodeFactory.js';
-import { redrawLivingRoomDotsView, rebuildLivingRoomDotsView } from './core/livingRoomDotNavigation.js';
+import {
+	redrawLivingRoomDotsView,
+	rebuildLivingRoomDotsView,
+	redrawLivingRoomSectionTabsView,
+	rebuildLivingRoomSectionTabsView,
+} from './core/livingRoomDotNavigation.js';
 import { createLivingRoomFlowController } from './core/livingRoomFlowController.js';
 import { setupInputAudioBindings } from './core/inputAudioBindings.js';
 import { stepLauncherArcadeFrame, stepMoodReactiveBackgroundFrame } from './core/mainTickerRuntime.js';
@@ -1503,7 +1508,7 @@ async function boot() {
 			if (frames.length > 0) {
 				cursorAnim = new PIXI.AnimatedSprite(frames);
 				cursorAnim.anchor.set(0.5);
-				cursorAnim.animationSpeed = 0.22;
+				cursorAnim.animationSpeed = 0.09;
 				cursorAnim.play();
 			}
 		}
@@ -1518,8 +1523,58 @@ async function boot() {
 		cursorContainer.zIndex = 5000;
 		cursorContainer.visible = SHOW_INGAME_CURSOR;
 		uiTopLayer.addChild(cursorContainer);
+		const CURSOR_SPEED_IDLE = 0.09;
+		const CURSOR_SPEED_HOVER = 0.38;
+		const CURSOR_SPEED_CLICK = 1.45;
+		const CURSOR_CLICK_BURST_SEC = 0.24;
+		const CURSOR_BASE_SCALE = 0.85;
+		const CURSOR_GLOW_BASE_ALPHA = 0.35;
+		const CURSOR_GLOW_BASE_SCALE = 1.2;
+		const INTERACTIVE_CURSOR_MODES = new Set(['pointer', 'grab', 'grabbing', 'move']);
+		const cursorMotion = {
+			speed: CURSOR_SPEED_IDLE,
+			hoverMix: 0,
+			clickBurst: 0,
+			domInteractive: false,
+		};
 		const setInGameCursorVisible = (visible) => {
 			cursorContainer.visible = SHOW_INGAME_CURSOR && Boolean(visible);
+		};
+		window.addEventListener('pointerdown', (event) => {
+			if (event.pointerType === 'touch') return;
+			cursorMotion.clickBurst = 1;
+			cursorMotion.speed = CURSOR_SPEED_CLICK;
+		}, { passive: true });
+		window.addEventListener('pointerover', (event) => {
+			const target = event.target;
+			if (!target || target === app.view || !(target instanceof Element)) {
+				cursorMotion.domInteractive = false;
+				return;
+			}
+			cursorMotion.domInteractive = Boolean(target.closest('a, button, input, select, textarea, [role="button"]'));
+		}, { passive: true });
+		const updateCursorMotion = (dtSeconds) => {
+			const dt = Math.max(0, Math.min(0.1, Number(dtSeconds) || 0));
+			const pixiCursor = String(app.view?.style?.cursor || '').trim().toLowerCase();
+			// Intentionally excludes 'zoom-in' so hovering the expand screenshot stays at idle speed.
+			const isInteractive = cursorMotion.domInteractive || INTERACTIVE_CURSOR_MODES.has(pixiCursor);
+			const hoverTarget = isInteractive ? 1 : 0;
+			cursorMotion.hoverMix += (hoverTarget - cursorMotion.hoverMix) * Math.min(1, dt * 14);
+			if (cursorMotion.clickBurst > 0) {
+				cursorMotion.clickBurst = Math.max(0, cursorMotion.clickBurst - dt / CURSOR_CLICK_BURST_SEC);
+			}
+			const burstEase = cursorMotion.clickBurst * cursorMotion.clickBurst;
+			const baseSpeed = CURSOR_SPEED_IDLE + (CURSOR_SPEED_HOVER - CURSOR_SPEED_IDLE) * cursorMotion.hoverMix;
+			const targetSpeed = baseSpeed + (CURSOR_SPEED_CLICK - baseSpeed) * burstEase;
+			const speedRate = targetSpeed > cursorMotion.speed ? 28 : 11;
+			cursorMotion.speed += (targetSpeed - cursorMotion.speed) * Math.min(1, dt * speedRate);
+			if (cursorAnim) {
+				cursorAnim.animationSpeed = cursorMotion.speed;
+			}
+			const scale = CURSOR_BASE_SCALE + cursorMotion.hoverMix * 0.03 + burstEase * 0.17;
+			cursorContainer.scale.set(scale);
+			cursorGlow.alpha = CURSOR_GLOW_BASE_ALPHA + cursorMotion.hoverMix * 0.1 + burstEase * 0.36;
+			cursorGlow.scale.set(CURSOR_GLOW_BASE_SCALE + cursorMotion.hoverMix * 0.08 + burstEase * 0.34);
 		};
 
 		const transitionWipe = new PIXI.Graphics();
@@ -1827,6 +1882,10 @@ async function boot() {
 		const tvMediaPrevSprite = new PIXI.Sprite(PIXI.Texture.WHITE);
 		const tvDesktopContentSprite = new PIXI.Sprite(PIXI.Texture.WHITE);
 		const tvSlideDotNav = new PIXI.Container();
+		const tvSubsetTabBar = new PIXI.Container();
+		tvSubsetTabBar.zIndex = 48;
+		tvSubsetTabBar.visible = false;
+		tvSubsetTabBar.eventMode = 'passive';
 		const tvMediaZoomHint = new PIXI.Text('CLICK TO ZOOM', {
 			fontFamily: 'Minecraft, monospace',
 			fontSize: 8,
@@ -1963,6 +2022,38 @@ async function boot() {
 		tvDesktopContentSprite.texture = tvDesktopRenderTexture;
 		tvDesktopTransitionSprite.texture = tvDesktopRenderTexture;
 		tvDesktopTransitionSprite.alpha = 0;
+		const tvTerminalScrollContent = new PIXI.Container();
+		const tvTerminalScrollMask = new PIXI.Graphics();
+		const tvTerminalScrollTrack = new PIXI.Graphics();
+		const tvTerminalScrollThumb = new PIXI.Graphics();
+		const tvTerminalDesignHeaderBg = new PIXI.Graphics();
+		const tvTerminalTechHeaderBg = new PIXI.Graphics();
+		tvTerminalDesignHeaderBg.eventMode = 'static';
+		tvTerminalDesignHeaderBg.cursor = 'pointer';
+		tvTerminalTechHeaderBg.eventMode = 'static';
+		tvTerminalTechHeaderBg.cursor = 'pointer';
+		tvTerminalDesignLabel.eventMode = 'none';
+		tvTerminalTechLabel.eventMode = 'none';
+		const terminalSectionExpanded = { design: false, technical: false, projectId: null };
+		const terminalSectionHovered = { design: false, technical: false };
+		tvTerminalScrollContent.addChild(
+			tvTerminalOverviewLabel,
+			tvTerminalOverviewText,
+			tvTerminalDesignHeaderBg,
+			tvTerminalDesignLabel,
+			tvTerminalDesignText,
+			tvTerminalDesignWaveCover,
+			tvTerminalDesignWaveMask,
+			tvTerminalDesignWave,
+			tvTerminalTechHeaderBg,
+			tvTerminalTechLabel,
+			tvTerminalTechText,
+			tvTerminalHighlightsLabel,
+			tvTerminalHighlights,
+			tvTerminalLinksLabel,
+			tvTerminalLinks,
+		);
+		tvTerminalScrollContent.mask = tvTerminalScrollMask;
 		tvBroScreen.addChild(
 			tvBroBg,
 			tvTerminalMask,
@@ -1972,19 +2063,10 @@ async function boot() {
 			tvBroSub,
 			tvTerminalSlideTitle,
 			tvTerminalSlideValue,
-			tvTerminalOverviewLabel,
-			tvTerminalOverviewText,
-			tvTerminalDesignLabel,
-			tvTerminalDesignText,
-			tvTerminalDesignWaveCover,
-			tvTerminalDesignWaveMask,
-			tvTerminalDesignWave,
-			tvTerminalTechLabel,
-			tvTerminalTechText,
-			tvTerminalHighlightsLabel,
-			tvTerminalHighlights,
-			tvTerminalLinksLabel,
-			tvTerminalLinks,
+			tvTerminalScrollMask,
+			tvTerminalScrollContent,
+			tvTerminalScrollTrack,
+			tvTerminalScrollThumb,
 		);
 		tvBroScreen.mask = tvTerminalMask;
 		tvTerminalLines.visible = false;
@@ -2325,9 +2407,56 @@ async function boot() {
 			cartridgeScrollThumb.endFill();
 			cartridgeScrollThumb.visible = maxScroll > 0;
 		};
+		const terminalScrollState = {
+			scrollY: 0,
+			maxScroll: 0,
+			viewportTop: 0,
+			viewportH: 1,
+			contentH: 1,
+			trackX: 0,
+			trackY: 0,
+			trackH: 1,
+			didDrag: false,
+			lastContentKey: '',
+		};
+		const updateTerminalScrollUi = () => {
+			const viewportH = Math.max(1, terminalScrollState.viewportH);
+			const contentH = Math.max(viewportH, terminalScrollState.contentH);
+			const maxScroll = Math.max(0, Math.ceil(contentH - viewportH));
+			terminalScrollState.maxScroll = maxScroll;
+			terminalScrollState.scrollY = Math.max(0, Math.min(maxScroll, terminalScrollState.scrollY));
+			tvTerminalScrollContent.position.set(0, -terminalScrollState.scrollY);
+			const showBar = maxScroll > 2;
+			tvTerminalScrollTrack.visible = showBar;
+			tvTerminalScrollThumb.visible = showBar;
+			if (!showBar) {
+				tvTerminalScrollTrack.clear();
+				tvTerminalScrollThumb.clear();
+				return;
+			}
+			const barW = 4;
+			const trackH = Math.max(16, terminalScrollState.trackH);
+			const thumbH = Math.max(22, Math.round(trackH * (viewportH / contentH)));
+			const progress = maxScroll > 0 ? (terminalScrollState.scrollY / maxScroll) : 0;
+			const thumbY = terminalScrollState.trackY + (trackH - thumbH) * progress;
+			tvTerminalScrollTrack.clear();
+			tvTerminalScrollTrack.beginFill(0xffffff, 0.08);
+			tvTerminalScrollTrack.drawRoundedRect(terminalScrollState.trackX, terminalScrollState.trackY, barW, trackH, 2);
+			tvTerminalScrollTrack.endFill();
+			tvTerminalScrollThumb.clear();
+			tvTerminalScrollThumb.beginFill(getActiveAccentColor(), 0.72);
+			tvTerminalScrollThumb.drawRoundedRect(terminalScrollState.trackX, thumbY, barW, thumbH, 2);
+			tvTerminalScrollThumb.endFill();
+		};
 		let livingRoomActiveProjectId = VHS_TAPE_LIBRARY[0]?.projectId || null;
+		let livingRoomSectionIndex = 0;
 		let livingRoomSlideIndex = 0;
 		let livingRoomDotNodes = [];
+		let livingRoomSectionTabNodes = [];
+		let livingRoomSectionTabsKey = '';
+		let livingRoomSectionTabsHeight = 0;
+		let livingRoomSectionTabsLastWidth = 360;
+		let livingRoomSectionTabsLastMobile = false;
 		let livingRoomActiveVideoSource = null;
 		const livingRoomMediaUi = createLivingRoomMediaUiController({
 			DEFAULT_NEON_ACCENT,
@@ -2372,17 +2501,37 @@ async function boot() {
 			if (!tape?.projectId) return PORTFOLIO_PROJECTS[0];
 			return portfolioProjectsById.get(tape.projectId) || PORTFOLIO_PROJECTS[0];
 		};
-		const getSlidesForProject = (project) => (Array.isArray(project?.slides) && project.slides.length
-			? project.slides
-			: [PORTFOLIO_EMPTY_SLIDE]);
+		const getSectionsForProject = (project) => (Array.isArray(project?.sections) && project.sections.length
+			? project.sections
+			: []);
+		const getActiveProject = () => portfolioProjectsById.get(livingRoomActiveProjectId) || PORTFOLIO_PROJECTS[0];
+		const getActiveSection = (project = getActiveProject()) => {
+			const sections = getSectionsForProject(project);
+			if (!sections.length) return null;
+			const idx = project?.id === livingRoomActiveProjectId
+				? ((livingRoomSectionIndex % sections.length) + sections.length) % sections.length
+				: 0;
+			return sections[idx] || sections[0];
+		};
+		const getSlidesForProject = (project) => {
+			const section = getActiveSection(project);
+			if (Array.isArray(section?.slides) && section.slides.length) {
+				return section.slides;
+			}
+			return (Array.isArray(project?.slides) && project.slides.length
+				? project.slides
+				: [PORTFOLIO_EMPTY_SLIDE]);
+		};
 		const LAUNCHER_TAPE_COVER = './assets/images/launcherLogo.png';
 		const getTapeCoverForProject = (project) => {
+			if (project?.cover) {
+				return project.cover;
+			}
 			if (project?.id === 'slot-b' || String(project?.label || '').toUpperCase() === 'LAUNCHER') {
 				return LAUNCHER_TAPE_COVER;
 			}
 			return getSlidesForProject(project)[0]?.src || PORTFOLIO_EMPTY_SLIDE.src;
 		};
-		const getActiveProject = () => portfolioProjectsById.get(livingRoomActiveProjectId) || PORTFOLIO_PROJECTS[0];
 		const getActiveSlide = () => {
 			const slides = getSlidesForProject(getActiveProject());
 			if (!slides.length) return PORTFOLIO_EMPTY_SLIDE;
@@ -2482,6 +2631,13 @@ async function boot() {
 			};
 		};
 		const rebuildLivingRoomTerminalPanel = ({ instant = false } = {}) => {
+			if (terminalSectionExpanded.projectId !== livingRoomActiveProjectId) {
+				terminalSectionExpanded.projectId = livingRoomActiveProjectId;
+				terminalSectionExpanded.design = false;
+				terminalSectionExpanded.technical = false;
+				terminalSectionHovered.design = false;
+				terminalSectionHovered.technical = false;
+			}
 			const terminalPanelState = rebuildLivingRoomTerminalPanelView({
 				PIXI,
 				PORTFOLIO_HIGHLIGHT_ACCENT,
@@ -2503,8 +2659,10 @@ async function boot() {
 				tvTerminalSlideValue,
 				tvTerminalOverviewLabel,
 				tvTerminalOverviewText,
+				tvTerminalDesignHeaderBg,
 				tvTerminalDesignLabel,
 				tvTerminalDesignText,
+				tvTerminalTechHeaderBg,
 				tvTerminalTechLabel,
 				tvTerminalTechText,
 				tvTerminalHighlightsLabel,
@@ -2521,6 +2679,9 @@ async function boot() {
 				tvTerminalFontSize: livingRoomLayoutMetrics.tvTerminalFontSize,
 				getTerminalDesignWaveGlyphs: () => terminalTypingController.getTerminalDesignWaveGlyphs(),
 				getActiveProject,
+				getActiveSection,
+				getSectionsForProject,
+				getSlidesForProject,
 				getActiveSlide,
 				dedupeKeywordRules,
 				normalizeHighlight,
@@ -2530,10 +2691,42 @@ async function boot() {
 				setTerminalOverviewText,
 				wrapTerminalText,
 				buildTerminalDesignWave,
+				shouldIgnoreLinkTap: () => terminalScrollState.didDrag,
+				terminalSectionExpanded,
+				terminalSectionHovered,
 			}, { instant });
 			terminalTypingController.setTerminalKeywordRules(terminalPanelState.terminalKeywordRules);
 			terminalTypingController.setTerminalLinkLabelSet(terminalPanelState.terminalLinkLabelSet);
+			const nextScrollKey = `${livingRoomActiveProjectId || ''}:${livingRoomSectionIndex}:${livingRoomSlideIndex}`;
+			if (nextScrollKey !== terminalScrollState.lastContentKey) {
+				terminalScrollState.lastContentKey = nextScrollKey;
+				terminalScrollState.scrollY = 0;
+			}
+			const bodyTop = terminalScrollState.viewportTop || (livingRoomTerminalLayout.bodyTopY ?? livingRoomTerminalLayout.y);
+			terminalScrollState.contentH = Math.max(0, (terminalPanelState.contentBottomY || bodyTop) - bodyTop);
+			updateTerminalScrollUi();
 		};
+		const bindTerminalAccordionHeader = (bg, key) => {
+			bg.on('pointerover', () => {
+				if (terminalSectionHovered[key]) return;
+				terminalSectionHovered[key] = true;
+				rebuildLivingRoomTerminalPanel({ instant: true });
+			});
+			bg.on('pointerout', () => {
+				if (!terminalSectionHovered[key]) return;
+				terminalSectionHovered[key] = false;
+				rebuildLivingRoomTerminalPanel({ instant: true });
+			});
+			bg.on('pointertap', (event) => {
+				if (terminalScrollState.didDrag) return;
+				if (livingRoomState.mobileLayout && (livingRoomState.drawerOpen || (Number(livingRoomState.drawerProgress) || 0) > 0.05)) return;
+				event.stopPropagation?.();
+				terminalSectionExpanded[key] = !terminalSectionExpanded[key];
+				rebuildLivingRoomTerminalPanel({ instant: true });
+			});
+		};
+		bindTerminalAccordionHeader(tvTerminalDesignHeaderBg, 'design');
+		bindTerminalAccordionHeader(tvTerminalTechHeaderBg, 'technical');
 		const redrawLivingRoomDots = () => {
 			redrawLivingRoomDotsView({
 				dotNodes: livingRoomDotNodes,
@@ -2557,6 +2750,49 @@ async function boot() {
 				},
 			});
 			redrawLivingRoomDots();
+		};
+		let setLivingRoomSection = () => {};
+		const redrawLivingRoomSectionTabs = () => {
+			redrawLivingRoomSectionTabsView({
+				tabNodes: livingRoomSectionTabNodes,
+				activeIndex: livingRoomSectionIndex,
+				getActiveAccentColor,
+				tintColor,
+			});
+		};
+		const syncLivingRoomSectionTabs = ({ maxWidth, isMobile, force = false } = {}) => {
+			if (Number.isFinite(maxWidth) && maxWidth > 0) {
+				livingRoomSectionTabsLastWidth = maxWidth;
+			}
+			if (typeof isMobile === 'boolean') {
+				livingRoomSectionTabsLastMobile = isMobile;
+			}
+			const project = getActiveProject();
+			const sections = getSectionsForProject(project);
+			const widthKey = Math.max(120, Math.round(livingRoomSectionTabsLastWidth));
+			const mobileKey = livingRoomSectionTabsLastMobile ? 1 : 0;
+			const nextKey = `${project?.id || ''}:${sections.length}:${widthKey}:${mobileKey}`;
+			if (force || nextKey !== livingRoomSectionTabsKey) {
+				livingRoomSectionTabsKey = nextKey;
+				const rebuilt = rebuildLivingRoomSectionTabsView({
+					PIXI,
+					tvSubsetTabBar,
+					destroyContainerChildren,
+					sections,
+					maxWidth: widthKey,
+					isMobile: livingRoomSectionTabsLastMobile,
+					onSectionSelected: (index) => {
+						setLivingRoomSection(index, { instantTerminal: true, userInitiated: true });
+					},
+					onRedraw: () => {
+						redrawLivingRoomSectionTabs();
+					},
+				});
+				livingRoomSectionTabNodes = rebuilt.tabNodes;
+				livingRoomSectionTabsHeight = rebuilt.height;
+			}
+			redrawLivingRoomSectionTabs();
+			return livingRoomSectionTabsHeight;
 		};
 		let setLivingRoomSlide = () => {};
 		let setLivingRoomProjectForTape = () => {};
@@ -2603,6 +2839,7 @@ async function boot() {
 			cursorContainer,
 			uiTopLayer,
 			getSlidesForProject,
+			getSectionsForProject,
 			getActiveProject,
 			getActiveSlide,
 			getProjectForTape,
@@ -2617,6 +2854,8 @@ async function boot() {
 			rebuildLivingRoomTerminalPanel,
 			redrawLivingRoomDots,
 			rebuildLivingRoomDots,
+			syncLivingRoomSectionTabs,
+			redrawLivingRoomSectionTabs,
 			setLivingRoomDetailFocus: (...args) => setLivingRoomDetailFocus(...args),
 			setCartridgeDrawerOpen: (...args) => setCartridgeDrawerOpen(...args),
 			isLivingRoomMobileLayout: () => Boolean(livingRoomState.mobileLayout),
@@ -2630,6 +2869,10 @@ async function boot() {
 			getLivingRoomActiveProjectId: () => livingRoomActiveProjectId,
 			setLivingRoomActiveProjectId: (nextId) => {
 				livingRoomActiveProjectId = nextId;
+			},
+			getLivingRoomSectionIndex: () => livingRoomSectionIndex,
+			setLivingRoomSectionIndex: (nextIndex) => {
+				livingRoomSectionIndex = nextIndex;
 			},
 			getLivingRoomSlideIndex: () => livingRoomSlideIndex,
 			setLivingRoomSlideIndex: (nextIndex) => {
@@ -2647,6 +2890,7 @@ async function boot() {
 			revealTerminalTextNow,
 		});
 		setLivingRoomSlide = livingRoomFlowController.setLivingRoomSlide;
+		setLivingRoomSection = livingRoomFlowController.setLivingRoomSection;
 		setLivingRoomProjectForTape = livingRoomFlowController.setLivingRoomProjectForTape;
 		refreshPlacard = livingRoomFlowController.refreshPlacard;
 		playTape = livingRoomFlowController.playTape;
@@ -2687,6 +2931,7 @@ async function boot() {
 			tvScreenGroup,
 			tvGlassReflection,
 			tvSlotForeground,
+			tvSubsetTabBar,
 		);
 		for (const tape of livingRoomTapes) {
 			cartridgeListContent.addChild(tape.node);
@@ -2774,11 +3019,16 @@ async function boot() {
 			tvMediaPrevSprite,
 			tvDesktopContentSprite,
 			tvSlideDotNav,
+			tvSubsetTabBar,
+			syncLivingRoomSectionTabs,
 			tvMediaZoomHint,
 			updateLivingRoomMediaZoomHint,
 			livingRoomMediaUi,
 			tvBroBg,
 			tvTerminalMask,
+			tvTerminalScrollMask,
+			terminalScrollState,
+			updateTerminalScrollUi,
 			tvBroTitle,
 			tvBroSub,
 			livingRoomTerminalLayout,
@@ -2964,6 +3214,7 @@ async function boot() {
 			livingRoomLayoutFocus,
 			livingRoomTv,
 			livingRoomMediaLayout,
+			livingRoomTerminalLayout,
 			livingRoomTvScreenRect,
 			livingRoomRackRect,
 			livingRoomTvPanelRect,
@@ -2972,6 +3223,7 @@ async function boot() {
 			cartridgeScrollTrack,
 			cartridgeScrollThumb,
 			cartridgeScrollState,
+			terminalScrollState,
 			mediaPopoutState,
 			tvScreenHitArea,
 			tvEjectBtn,
@@ -2994,6 +3246,7 @@ async function boot() {
 			toggleCartridgeDrawer,
 			updateLivingRoomMediaZoomHint,
 			updateCartridgeScrollUi,
+			updateTerminalScrollUi,
 			refreshPlacard,
 			toRendererPoint,
 			setLivingRoomSlide,
@@ -3072,6 +3325,7 @@ async function boot() {
 			tvBroScreen,
 			tvEmptyScreen,
 			tvSlideDotNav,
+			tvSubsetTabBar,
 			tvMediaZoomHint,
 			tvScreensaverLayer,
 			mediaPopoutState,
@@ -3290,6 +3544,7 @@ async function boot() {
 			updateCRTScanlinesFilter({ uniforms: crtScanlinesUniforms }, app, dtFrames / 60);
 			updateCursorPixelate();
 			const seconds = dtFrames / 60;
+			updateCursorMotion(seconds);
 			const lockEase = Math.min(1, seconds * 14);
 			const prevHover = lockHover;
 			const prevAnim = lockAnim;

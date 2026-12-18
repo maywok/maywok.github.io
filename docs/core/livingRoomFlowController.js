@@ -37,6 +37,8 @@ export function createLivingRoomFlowController(options = {}) {
 		rebuildLivingRoomTerminalPanel,
 		redrawLivingRoomDots,
 		rebuildLivingRoomDots,
+		syncLivingRoomSectionTabs = () => {},
+		redrawLivingRoomSectionTabs = () => {},
 		setLivingRoomDetailFocus,
 		setCartridgeDrawerOpen = () => {},
 		isLivingRoomMobileLayout = () => false,
@@ -49,6 +51,9 @@ export function createLivingRoomFlowController(options = {}) {
 		isVideoSource,
 		getLivingRoomActiveProjectId,
 		setLivingRoomActiveProjectId,
+		getLivingRoomSectionIndex = () => 0,
+		setLivingRoomSectionIndex = () => {},
+		getSectionsForProject = () => [],
 		getLivingRoomSlideIndex,
 		setLivingRoomSlideIndex,
 		getLivingRoomActiveVideoSource,
@@ -61,6 +66,7 @@ export function createLivingRoomFlowController(options = {}) {
 
 	const setLivingRoomSlide = (nextSlideIndex, flowOptions = {}) => {
 		const force = Boolean(flowOptions.force);
+		const sectionChanged = Boolean(flowOptions.sectionChanged);
 		const instantTerminal = Boolean(flowOptions.instantTerminal);
 		const userInitiated = Boolean(flowOptions.userInitiated);
 		const activeProject = getActiveProject();
@@ -68,7 +74,7 @@ export function createLivingRoomFlowController(options = {}) {
 		if (!slides.length) return;
 		const livingRoomSlideIndex = getLivingRoomSlideIndex();
 		const normalized = ((nextSlideIndex % slides.length) + slides.length) % slides.length;
-		if (!force && normalized === livingRoomSlideIndex) {
+		if (!force && !sectionChanged && normalized === livingRoomSlideIndex) {
 			if (instantTerminal) revealTerminalTextNow();
 			return;
 		}
@@ -107,6 +113,26 @@ export function createLivingRoomFlowController(options = {}) {
 		redrawLivingRoomDots();
 	};
 
+	const setLivingRoomSection = (nextSectionIndex, flowOptions = {}) => {
+		const activeProject = getActiveProject();
+		const sections = getSectionsForProject(activeProject);
+		if (!sections.length) return;
+		const currentIndex = getLivingRoomSectionIndex();
+		const normalized = ((nextSectionIndex % sections.length) + sections.length) % sections.length;
+		if (!flowOptions.force && normalized === currentIndex) return;
+		closeMediaPopout();
+		setLivingRoomSectionIndex(normalized);
+		setLivingRoomSlideIndex(0);
+		redrawLivingRoomSectionTabs();
+		rebuildLivingRoomDots();
+		setLivingRoomSlide(0, {
+			force: Boolean(flowOptions.force),
+			sectionChanged: true,
+			instantTerminal: flowOptions.instantTerminal !== false,
+			userInitiated: flowOptions.userInitiated !== false,
+		});
+	};
+
 	const setLivingRoomProjectForTape = (tape, flowOptions = {}) => {
 		const resetSlide = flowOptions.resetSlide !== false;
 		const force = Boolean(flowOptions.force);
@@ -119,7 +145,9 @@ export function createLivingRoomFlowController(options = {}) {
 		setLivingRoomActiveProjectId(nextProject.id);
 		if (projectChanged || resetSlide) {
 			closeMediaPopout();
+			setLivingRoomSectionIndex(0);
 			setLivingRoomSlideIndex(0);
+			syncLivingRoomSectionTabs({ force: true });
 			rebuildLivingRoomDots();
 		}
 		setLivingRoomSlide(getLivingRoomSlideIndex(), {
@@ -222,6 +250,7 @@ export function createLivingRoomFlowController(options = {}) {
 
 	return {
 		setLivingRoomSlide,
+		setLivingRoomSection,
 		setLivingRoomProjectForTape,
 		refreshPlacard,
 		playTape,

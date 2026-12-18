@@ -8,6 +8,7 @@ export function bindLivingRoomInteractionBindings(options = {}) {
 		livingRoomLayoutFocus,
 		livingRoomTv,
 		livingRoomMediaLayout,
+		livingRoomTerminalLayout = null,
 		livingRoomTvScreenRect,
 		livingRoomRackRect,
 		livingRoomTvPanelRect,
@@ -16,6 +17,7 @@ export function bindLivingRoomInteractionBindings(options = {}) {
 		cartridgeScrollTrack,
 		cartridgeScrollThumb,
 		cartridgeScrollState,
+		terminalScrollState = null,
 		mediaPopoutState,
 		tvScreenHitArea,
 		tvEjectBtn,
@@ -38,6 +40,7 @@ export function bindLivingRoomInteractionBindings(options = {}) {
 		toggleCartridgeDrawer = () => {},
 		updateLivingRoomMediaZoomHint = () => {},
 		updateCartridgeScrollUi = () => {},
+		updateTerminalScrollUi = () => {},
 		refreshPlacard = () => {},
 		toRendererPoint = () => null,
 		setLivingRoomSlide = () => {},
@@ -64,8 +67,35 @@ export function bindLivingRoomInteractionBindings(options = {}) {
 		left: null,
 		right: null,
 	};
+	const TERMINAL_DRAG_MIN_PX = 8;
+	const terminalDragState = {
+		active: false,
+		startX: 0,
+		startY: 0,
+		startScrollY: 0,
+		moved: false,
+	};
 
 	const isMediaPopoutOpen = () => mediaPopoutState.progress > 0.02 || mediaPopoutState.target > 0;
+	const isMobileDrawerBlocking = () => Boolean(livingRoomState.mobileLayout && (
+		livingRoomState.drawerOpen
+		|| (Number(livingRoomState.drawerProgress) || 0) > 0.05
+	));
+	const getTerminalRect = () => {
+		if (!livingRoomTerminalLayout) return null;
+		const sx = livingRoomTv.scale?.x || 1;
+		const sy = livingRoomTv.scale?.y || 1;
+		const px = Number.isFinite(livingRoomTerminalLayout.panelX) ? livingRoomTerminalLayout.panelX : livingRoomTerminalLayout.x;
+		const py = Number.isFinite(livingRoomTerminalLayout.panelY) ? livingRoomTerminalLayout.panelY : livingRoomTerminalLayout.y;
+		const pw = Number.isFinite(livingRoomTerminalLayout.panelW) ? livingRoomTerminalLayout.panelW : livingRoomTerminalLayout.w;
+		const ph = Number.isFinite(livingRoomTerminalLayout.panelH) ? livingRoomTerminalLayout.panelH : livingRoomTerminalLayout.h;
+		return {
+			x: livingRoomTv.x + px * sx,
+			y: livingRoomTv.y + py * sy,
+			w: pw * sx,
+			h: ph * sy,
+		};
+	};
 	const getMediaRect = () => {
 		const x = livingRoomTv.x + livingRoomMediaLayout.x;
 		const y = livingRoomTv.y + livingRoomMediaLayout.y;
@@ -233,8 +263,8 @@ export function bindLivingRoomInteractionBindings(options = {}) {
 			const size = Math.max(30, Math.min(42, mediaRect.h * 0.21));
 			const inset = Math.max(10, size * 1.1);
 			const navY = Number.isFinite(livingRoomMediaLayout.navY)
-				? (livingRoomMediaLayout.navY + 16)
-				: (Number.isFinite(livingRoomMediaLayout.dotY) ? (livingRoomMediaLayout.dotY + 8) : (mediaRect.y + mediaRect.h + 8));
+				? (livingRoomTv.y + livingRoomMediaLayout.navY)
+				: (Number.isFinite(livingRoomMediaLayout.dotY) ? (livingRoomTv.y + livingRoomMediaLayout.dotY + 4) : (mediaRect.y + mediaRect.h + 8));
 			left.size = size;
 			right.size = size;
 			left.targetScale = left.pressed ? 0.97 : (left.hovered ? 1.06 : 1);
@@ -412,6 +442,15 @@ export function bindLivingRoomInteractionBindings(options = {}) {
 			changeSlideBy(event.deltaY > 0 ? 1 : -1);
 			return;
 		}
+		if (terminalScrollState && terminalScrollState.maxScroll > 0 && !isMobileDrawerBlocking()) {
+			const insideTerminal = isPointInsideRect(point, getTerminalRect());
+			if (insideTerminal) {
+				event.preventDefault();
+				terminalScrollState.scrollY += event.deltaY;
+				updateTerminalScrollUi();
+				return;
+			}
+		}
 		const insideViewport = point.x >= cartridgeViewportRect.x
 			&& point.x <= (cartridgeViewportRect.x + cartridgeViewportRect.w)
 			&& point.y >= cartridgeViewportRect.y
@@ -453,6 +492,17 @@ export function bindLivingRoomInteractionBindings(options = {}) {
 			}
 			return;
 		}
+		if (terminalScrollState && terminalScrollState.maxScroll > 0 && !isMobileDrawerBlocking()) {
+			if (isPointInsideRect(point, getTerminalRect())) {
+				terminalDragState.active = true;
+				terminalDragState.startX = point.x;
+				terminalDragState.startY = point.y;
+				terminalDragState.startScrollY = terminalScrollState.scrollY;
+				terminalDragState.moved = false;
+				terminalScrollState.didDrag = false;
+				return;
+			}
+		}
 		if (getActiveProject()?.useDesktopFeed) return;
 		const insideMedia = isPointInsideMedia(point);
 		if (!insideMedia) return;
@@ -467,6 +517,22 @@ export function bindLivingRoomInteractionBindings(options = {}) {
 	}, { passive: false });
 
 	app.view.addEventListener('pointermove', (event) => {
+		if (terminalDragState.active && terminalScrollState) {
+			const point = toRendererPoint(event);
+			if (point) {
+				const dx = point.x - terminalDragState.startX;
+				const dy = point.y - terminalDragState.startY;
+				if (!terminalDragState.moved && Math.abs(dy) >= TERMINAL_DRAG_MIN_PX && Math.abs(dy) > Math.abs(dx) * 0.9) {
+					terminalDragState.moved = true;
+					terminalScrollState.didDrag = true;
+				}
+				if (terminalDragState.moved) {
+					terminalScrollState.scrollY = terminalDragState.startScrollY - dy;
+					updateTerminalScrollUi();
+				}
+			}
+			return;
+		}
 		if (mediaSwipeState.active) {
 			const point = toRendererPoint(event);
 			if (point) {
@@ -489,6 +555,16 @@ export function bindLivingRoomInteractionBindings(options = {}) {
 	}, { passive: true });
 
 	const finalizeMediaSwipe = () => {
+		if (terminalDragState.active) {
+			const wasDragged = terminalDragState.moved;
+			terminalDragState.active = false;
+			terminalDragState.moved = false;
+			if (wasDragged && terminalScrollState && windowRef) {
+				windowRef.setTimeout(() => {
+					terminalScrollState.didDrag = false;
+				}, 0);
+			}
+		}
 		if (!mediaSwipeState.active) return;
 		const dx = mediaSwipeState.lastX - mediaSwipeState.startX;
 		const dy = mediaSwipeState.lastY - mediaSwipeState.startY;

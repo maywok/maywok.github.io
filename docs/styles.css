@@ -37,7 +37,7 @@
     font-style: normal;
     font-display: swap;
 }
-html { scroll-behavior: smooth; height: 100%; overflow: hidden; }
+html { scroll-behavior: smooth; height: 100%; overflow: hidden; overscroll-behavior: none; }
 body {
     margin: 0;
     font-family: system-ui, -apple-system, Segoe UI, Roboto, Ubuntu, Cantarell, Noto Sans, "Helvetica Neue", Arial, "Apple Color Emoji", "Segoe UI Emoji";
@@ -45,6 +45,7 @@ body {
     background: #000000;
     min-height: 100%;
     overflow: hidden;
+    overscroll-behavior: none;
 }
 
 .startup-overlay {
@@ -219,6 +220,7 @@ main { padding: 24px; }
     display: block;
     width: 100%;
     height: 100%;
+    touch-action: none;
 }
 #game-root, .crt, .crt canvas { cursor: none !important; }
 

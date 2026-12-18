@@ -100,12 +100,51 @@ export function updateLivingRoomTapeDisplayFrame(context, args = {}) {
 		tape.shellShadow.lineTo(tw * 0.46, th * 0.45);
 		tape.shellShadow.moveTo(tw * 0.46, -th * 0.45);
 		tape.shellShadow.lineTo(tw * 0.46, th * 0.45);
-		tape.title.position.set(tw * (0.12 - focusMix * 0.06), th * 0.12);
-		const compactLabel = tape.tape.label.length > 7 ? `${tape.tape.label.slice(0, 7)}...` : tape.tape.label;
-		tape.title.text = focusMix > 0.58 ? compactLabel : tape.tape.label;
+		const badgeRight = badgeX + badgeW * 0.5;
+		const textLeft = badgeRight + Math.max(6, tw * 0.03);
+		const textRight = tw * 0.42 - Math.max(5, tw * 0.025);
+		const availW = Math.max(24, textRight - textLeft);
+		const availH = Math.max(14, th * 0.34);
+		const rawLabel = String(tape.tape.label || '').trim();
+		const baseFontSize = Math.max(10, Math.round(th * (0.26 - focusMix * 0.04)));
+		const fitKey = `${rawLabel}|${Math.round(availW)}|${Math.round(availH)}|${baseFontSize}`;
+		if (tape._titleFitKey !== fitKey) {
+			tape._titleFitKey = fitKey;
+			tape.title.style.align = 'center';
+			tape.title.style.wordWrap = true;
+			tape.title.style.breakWords = false;
+			tape.title.style.wordWrapWidth = Math.ceil(availW);
+			tape.title.text = rawLabel;
+			let chosenSize = baseFontSize;
+			const minFontSize = 7;
+			const letterSpacingBase = rawLabel.length > 10 ? 0.5 : 1;
+			tape.title.style.letterSpacing = letterSpacingBase;
+			while (chosenSize >= minFontSize) {
+				tape.title.style.fontSize = chosenSize;
+				tape.title.style.lineHeight = Math.max(chosenSize + 1, Math.round(chosenSize * 1.12));
+				tape.title.updateText?.(true);
+				if (tape.title.width <= availW + 0.5 && tape.title.height <= availH + 0.5) {
+					break;
+				}
+				chosenSize -= 1;
+			}
+			// Fallback ellipsis if even the minimum font size overflows a very narrow strip.
+			if (tape.title.width > availW + 0.5 || tape.title.height > availH + 0.5) {
+				tape.title.style.wordWrap = false;
+				tape.title.style.fontSize = Math.max(minFontSize, 8);
+				tape.title.style.lineHeight = 0;
+				let trimmed = rawLabel;
+				while (trimmed.length > 2) {
+					trimmed = trimmed.slice(0, -1).trimEnd();
+					tape.title.text = `${trimmed}...`;
+					tape.title.updateText?.(true);
+					if (tape.title.width <= availW + 0.5) break;
+				}
+			}
+		}
+		tape.title.position.set(Math.round((textLeft + textRight) * 0.5), Math.round(th * 0.13));
 		tape.title.alpha = selected ? 1 : (0.94 - focusMix * 0.22);
 		tape.title.style.fill = selected ? 0xf0fbff : 0xd0dce8;
-		tape.title.style.fontSize = Math.max(10, Math.round(th * (0.28 - focusMix * 0.05)));
 		tape.node.alpha = 0.16 + reveal * 0.84;
 	}
 }

@@ -20,8 +20,10 @@ export function rebuildLivingRoomTerminalPanelView(context, { instant = false } 
 		tvTerminalSlideValue,
 		tvTerminalOverviewLabel,
 		tvTerminalOverviewText,
+		tvTerminalDesignHeaderBg = null,
 		tvTerminalDesignLabel,
 		tvTerminalDesignText,
+		tvTerminalTechHeaderBg = null,
 		tvTerminalTechLabel,
 		tvTerminalTechText,
 		tvTerminalHighlightsLabel,
@@ -38,6 +40,9 @@ export function rebuildLivingRoomTerminalPanelView(context, { instant = false } 
 		tvTerminalFontSize,
 		getTerminalDesignWaveGlyphs,
 		getActiveProject,
+		getActiveSection = () => null,
+		getSectionsForProject = () => [],
+		getSlidesForProject = () => [],
 		getActiveSlide,
 		dedupeKeywordRules,
 		normalizeHighlight,
@@ -47,17 +52,30 @@ export function rebuildLivingRoomTerminalPanelView(context, { instant = false } 
 		setTerminalOverviewText,
 		wrapTerminalText,
 		buildTerminalDesignWave,
+		shouldIgnoreLinkTap = () => false,
+		terminalSectionExpanded = { design: true, technical: true },
+		terminalSectionHovered = { design: false, technical: false },
 	} = context;
 
 	const project = getActiveProject();
+	const sections = getSectionsForProject(project);
+	const section = getActiveSection();
+	const slidesInView = getSlidesForProject(project);
 	const slide = getActiveSlide();
 	const approxChars = Math.max(16, Math.floor((livingRoomTerminalLayout.w - 16) / 9.8));
-	const linkDefs = [...(slide.links || []), ...(project.links || [])]
-		.filter((link) => link?.label && link?.url);
+	const resolvedHighlights = slide.highlights ?? section?.highlights ?? project.highlights ?? [];
+	const seenLinkUrls = new Set();
+	const linkDefs = [...(slide.links || []), ...(section?.links || []), ...(project.links || [])]
+		.filter((link) => {
+			if (!link?.label || !link?.url) return false;
+			if (seenLinkUrls.has(link.url)) return false;
+			seenLinkUrls.add(link.url);
+			return true;
+		});
 	const nextTerminalLinkLabelSet = new Set(linkDefs.map((link) => String(link.label).toLowerCase()));
 	const nextTerminalKeywordRules = dedupeKeywordRules([
 		...STATIC_TERMINAL_KEYWORDS,
-		...(slide.highlights || []).map((entry) => normalizeHighlight(entry)).filter(Boolean),
+		...resolvedHighlights.map((entry) => normalizeHighlight(entry)).filter(Boolean),
 		{ text: 'bro', style: PORTFOLIO_HIGHLIGHT_ACCENT },
 	]);
 	
@@ -71,6 +89,14 @@ export function rebuildLivingRoomTerminalPanelView(context, { instant = false } 
 	tvTerminalDesignText.visible = false;
 	tvTerminalTechLabel.visible = false;
 	tvTerminalTechText.visible = false;
+	if (tvTerminalDesignHeaderBg) {
+		tvTerminalDesignHeaderBg.visible = false;
+		tvTerminalDesignHeaderBg.clear();
+	}
+	if (tvTerminalTechHeaderBg) {
+		tvTerminalTechHeaderBg.visible = false;
+		tvTerminalTechHeaderBg.clear();
+	}
 	tvTerminalHighlightsLabel.visible = false;
 	tvTerminalHighlights.visible = false;
 	tvTerminalLinksLabel.visible = false;
@@ -83,6 +109,7 @@ export function rebuildLivingRoomTerminalPanelView(context, { instant = false } 
 	clearTerminalDesignWave();
 
 	let nextText = null;
+	let contentBottomY = livingRoomTerminalLayout.bodyTopY ?? livingRoomTerminalLayout.y;
 	let nextSourceKey = `${project.id}:${livingRoomSlideIndex}:${livingRoomState.emptyPreviewWord}`;
 	const useHomeStructuredMinimal = project.useDesktopFeed && project.id === 'default-home';
 	if (project.status === 'empty') {
@@ -141,7 +168,14 @@ export function rebuildLivingRoomTerminalPanelView(context, { instant = false } 
 		tvTerminalDesignText.style.wordWrapWidth = infoWidth;
 		tvTerminalTechText.style.wordWrapWidth = infoWidth;
 
-		tvTerminalSlideTitle.text = 'SLIDE';
+		const hasMultipleSections = Array.isArray(sections) && sections.length > 1 && section?.label;
+		const slideCount = Math.max(1, slidesInView.length);
+		const displaySlideNum = (livingRoomSlideIndex % slideCount + slideCount) % slideCount + 1;
+		tvTerminalSlideTitle.text = useHomeStructuredMinimal
+			? 'SLIDE'
+			: (hasMultipleSections && slideCount > 1
+				? `${String(section.label).toUpperCase()}  ${displaySlideNum} / ${slideCount}`
+				: (hasMultipleSections ? String(section.label).toUpperCase() : 'SLIDE'));
 		tvTerminalSlideTitle.position.set(terminalX, y);
 		y += sectionLabelGap;
 		tvTerminalSlideValue.text = useHomeStructuredMinimal
@@ -156,55 +190,108 @@ export function rebuildLivingRoomTerminalPanelView(context, { instant = false } 
 		tvTerminalOverviewText.position.set(terminalX, y);
 		const overviewBody = useHomeStructuredMinimal
 			? (slide.overview || project.summary || 'Thanks for visiting my page!')
-			: (slide.overview || project.summary || 'No overview provided.');
+			: (slide.overview ?? section?.overview ?? project.overview ?? project.summary ?? 'No overview provided.');
 		const overviewLineCount = Math.max(1, wrapTerminalText(overviewBody, approxChars).length);
 		const overviewReservedHeight = overviewLineCount * sectionLineHeight;
-		setTerminalOverviewText(overviewBody, `${project.id}:${livingRoomSlideIndex}:overview`, { instant });
+		// Key by project so switching slides/subsets with identical copy does not re-type it.
+		setTerminalOverviewText(overviewBody, `${project.id}:overview`, { instant });
 		y += overviewReservedHeight + sectionGap;
+		contentBottomY = y + 8;
 
 		if (showExtendedSections) {
-			tvTerminalDesignLabel.position.set(terminalX, y);
-			y += sectionLabelGap;
-			const designBody = slide.design || 'No design notes provided.';
-						tvTerminalDesignText.text = buildTerminalDesignWave(designBody, {
-				fontSize: sectionBodySize,
-				lineHeight: sectionLineHeight,
-				wrapWidth: infoWidth,
-			});
-						const terminalDesignWaveGlyphs = typeof getTerminalDesignWaveGlyphs === 'function'
-							? (getTerminalDesignWaveGlyphs() || [])
-							: [];
-			tvTerminalDesignText.position.set(terminalX, y);
-			tvTerminalDesignWaveCover.position.set(terminalX, y);
-			tvTerminalDesignWave.position.set(terminalX, y);
-			tvTerminalDesignWave.visible = tvTerminalDesignText.visible && terminalDesignWaveGlyphs.length > 0;
-			tvTerminalDesignWaveMask.clear();
-			if (terminalDesignWaveGlyphs.length > 0) {
-				const waveMaskPadY = Math.max(1, TERMINAL_AERO_WAVE_AMPLITUDE + 1.1);
-				tvTerminalDesignWaveMask.beginFill(0xffffff, 1);
-				tvTerminalDesignWaveMask.drawRect(
-					terminalX - 1,
-					y - waveMaskPadY,
-					infoWidth + 2,
-					tvTerminalDesignText.height + waveMaskPadY * 2,
-				);
-				tvTerminalDesignWaveMask.endFill();
-			}
-			y += tvTerminalDesignText.height + sectionGap;
+			const headerH = Math.max(20, sectionLabelSize + 10);
+			const drawAccordionHeader = (bg, x, topY, w, h, color, open, hovered) => {
+				if (!bg) return;
+				bg.visible = true;
+				bg.clear();
+				const fill = (open || hovered) ? 0x15273b : 0x0c1826;
+				const borderAlpha = open ? 0.62 : (hovered ? 0.48 : 0.24);
+				bg.beginFill(fill, 0.94);
+				bg.lineStyle(1, color, borderAlpha);
+				bg.drawRoundedRect(x, topY, w, h, 4);
+				bg.endFill();
+				// Subtle colored left accent bar.
+				bg.lineStyle(0);
+				bg.beginFill(color, open ? 0.95 : (hovered ? 0.72 : 0.42));
+				bg.drawRoundedRect(x + 1, topY + 2, 2.5, Math.max(4, h - 4), 1.5);
+				bg.endFill();
+				// Right-side chevron indicator (> when collapsed, v when expanded).
+				const cx = x + w - 12;
+				const cy = topY + h * 0.5;
+				bg.lineStyle(1.6, color, open ? 0.96 : (hovered ? 0.86 : 0.62));
+				if (open) {
+					bg.moveTo(cx - 3.5, cy - 1.5);
+					bg.lineTo(cx, cy + 2);
+					bg.lineTo(cx + 3.5, cy - 1.5);
+				} else {
+					bg.moveTo(cx - 1.5, cy - 3.5);
+					bg.lineTo(cx + 2, cy);
+					bg.lineTo(cx - 1.5, cy + 3.5);
+				}
+				bg.hitArea = new PIXI.Rectangle(x, topY, w, h);
+				bg._accordionRect = { x, y: topY, w, h, color };
+			};
 
-			tvTerminalTechLabel.position.set(terminalX, y);
-			y += sectionLabelGap;
-			tvTerminalTechText.text = slide.technical || 'No technical notes provided.';
-			tvTerminalTechText.position.set(terminalX, y);
-			y += tvTerminalTechText.height + 12;
+			const designOpen = Boolean(terminalSectionExpanded?.design);
+			const designHovered = Boolean(terminalSectionHovered?.design);
+			tvTerminalDesignLabel.text = 'DESIGN';
+			drawAccordionHeader(tvTerminalDesignHeaderBg, terminalX, y, infoWidth, headerH, TERMINAL_LABEL_COLORS.DESIGN, designOpen, designHovered);
+			tvTerminalDesignLabel.position.set(terminalX + 10, Math.round(y + (headerH - tvTerminalDesignLabel.height) * 0.5));
+			y += headerH + (designOpen ? 6 : 8);
+
+			tvTerminalDesignText.visible = designOpen;
+			if (designOpen) {
+				const designBody = slide.design ?? section?.design ?? project.design ?? 'No design notes provided.';
+				tvTerminalDesignText.text = buildTerminalDesignWave(designBody, {
+					fontSize: sectionBodySize,
+					lineHeight: sectionLineHeight,
+					wrapWidth: infoWidth,
+				});
+				const terminalDesignWaveGlyphs = typeof getTerminalDesignWaveGlyphs === 'function'
+					? (getTerminalDesignWaveGlyphs() || [])
+					: [];
+				tvTerminalDesignText.position.set(terminalX, y);
+				tvTerminalDesignWaveCover.position.set(terminalX, y);
+				tvTerminalDesignWave.position.set(terminalX, y);
+				tvTerminalDesignWave.visible = tvTerminalDesignText.visible && terminalDesignWaveGlyphs.length > 0;
+				tvTerminalDesignWaveMask.clear();
+				if (terminalDesignWaveGlyphs.length > 0) {
+					const waveMaskPadY = Math.max(1, TERMINAL_AERO_WAVE_AMPLITUDE + 1.1);
+					tvTerminalDesignWaveMask.beginFill(0xffffff, 1);
+					tvTerminalDesignWaveMask.drawRect(
+						terminalX - 1,
+						y - waveMaskPadY,
+						infoWidth + 2,
+						tvTerminalDesignText.height + waveMaskPadY * 2,
+					);
+					tvTerminalDesignWaveMask.endFill();
+				}
+				y += tvTerminalDesignText.height + sectionGap;
+			} else {
+				clearTerminalDesignWave();
+			}
+
+			const techOpen = Boolean(terminalSectionExpanded?.technical);
+			const techHovered = Boolean(terminalSectionHovered?.technical);
+			tvTerminalTechLabel.text = 'TECHNICAL';
+			drawAccordionHeader(tvTerminalTechHeaderBg, terminalX, y, infoWidth, headerH, TERMINAL_LABEL_COLORS.TECHNICAL, techOpen, techHovered);
+			tvTerminalTechLabel.position.set(terminalX + 10, Math.round(y + (headerH - tvTerminalTechLabel.height) * 0.5));
+			y += headerH + (techOpen ? 6 : 10);
+
+			tvTerminalTechText.visible = techOpen;
+			if (techOpen) {
+				tvTerminalTechText.text = slide.technical ?? section?.technical ?? project.technical ?? 'No technical notes provided.';
+				tvTerminalTechText.position.set(terminalX, y);
+				y += tvTerminalTechText.height + 12;
+			}
 
 			let chipX = 0;
 			let chipY = 0;
-			const highlightText = (slide.highlights || [])
+			const highlightText = resolvedHighlights
 				.map((entry) => normalizeHighlight(entry)?.text)
 				.filter(Boolean)
 				.join(' / ');
-			for (const rawHighlight of (slide.highlights || [])) {
+			for (const rawHighlight of resolvedHighlights) {
 				const highlight = normalizeHighlight(rawHighlight);
 				if (!highlight) continue;
 				const chip = new PIXI.Container();
@@ -259,6 +346,7 @@ export function rebuildLivingRoomTerminalPanelView(context, { instant = false } 
 					underline.tint = TERMINAL_LINK_COLOR;
 				});
 				row.on('pointertap', () => {
+					if (shouldIgnoreLinkTap()) return;
 					try {
 						window.open(linkDef.url, '_blank', 'noopener');
 					} catch (_) {}
@@ -280,6 +368,7 @@ export function rebuildLivingRoomTerminalPanelView(context, { instant = false } 
 			const linksStartY = tvTerminalHighlights.position.y + (tvTerminalHighlights.height || (highlightText ? 16 : 0)) + footerGap;
 			tvTerminalLinksLabel.position.set(terminalX, linksStartY);
 			tvTerminalLinks.position.set(terminalX, linksStartY + tvTerminalLinksLabel.height + 6);
+			contentBottomY = tvTerminalLinks.position.y + (tvTerminalLinks.height || 0) + 12;
 		}
 	}
 
@@ -290,5 +379,6 @@ export function rebuildLivingRoomTerminalPanelView(context, { instant = false } 
 	return {
 		terminalKeywordRules: nextTerminalKeywordRules,
 		terminalLinkLabelSet: nextTerminalLinkLabelSet,
+		contentBottomY,
 	};
 }

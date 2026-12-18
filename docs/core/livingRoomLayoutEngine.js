@@ -48,11 +48,16 @@ export function layoutLivingRoomView(context, { instantTerminal = false } = {}) 
 		tvMediaPrevSprite,
 		tvDesktopContentSprite,
 		tvSlideDotNav,
+		tvSubsetTabBar = null,
+		syncLivingRoomSectionTabs = () => 0,
 		tvMediaZoomHint,
 		updateLivingRoomMediaZoomHint,
 		livingRoomMediaUi,
 		tvBroBg,
 		tvTerminalMask,
+		tvTerminalScrollMask = null,
+		terminalScrollState = null,
+		updateTerminalScrollUi = () => {},
 		tvBroTitle,
 		tvBroSub,
 		livingRoomTerminalLayout,
@@ -299,8 +304,9 @@ export function layoutLivingRoomView(context, { instantTerminal = false } = {}) 
 	let terminalY;
 
 	if (isMobile) {
-		// Mobile always uses the larger preview stack; FOCUS/BROWSE is desktop-only.
-		const tvRatio = 0.4;
+		// Mobile always uses the larger preview stack; give slightly more height when subset tabs are present.
+		const hasSubsetTabs = Boolean(tvSubsetTabBar?.visible);
+		const tvRatio = hasSubsetTabs ? 0.42 : 0.4;
 		previewW = contentW;
 		const preferredPreviewH = Math.round(contentH * tvRatio);
 		previewH = Math.max(64, Math.min(preferredPreviewH, contentH - 140));
@@ -350,10 +356,18 @@ export function layoutLivingRoomView(context, { instantTerminal = false } = {}) 
 	tvContentContainer.position.set(0, 0);
 	tvScreenBaseBg.clear();
 
-	const mediaTopPad = Math.max(2, Math.round(previewH * 0.02));
+	const mediaSidePad = Math.max(6, Math.round(previewW * 0.02));
+	const baseMediaTopPad = Math.max(4, Math.round(previewH * 0.02));
+	const subsetBarH = syncLivingRoomSectionTabs({
+		maxWidth: Math.max(120, previewW - mediaSidePad * 2),
+		isMobile,
+	}) || 0;
+	if (tvSubsetTabBar) {
+		tvSubsetTabBar.position.set(previewX + previewW * 0.5, previewY + baseMediaTopPad);
+	}
+	const mediaTopPad = subsetBarH > 0 ? (baseMediaTopPad + subsetBarH + (isMobile ? 18 : 20)) : baseMediaTopPad;
 	const mediaUiBandH = Math.max(isMobile ? 28 : 42, Math.round(previewH * (isMobile ? 0.18 : 0.14)));
 	const mediaBottomPad = Math.max(mediaUiBandH + 6, Math.round(previewH * (isMobile ? 0.22 : 0.18)));
-	const mediaSidePad = Math.max(6, Math.round(previewW * 0.02));
 	livingRoomMediaLayout.x = previewX + mediaSidePad;
 	livingRoomMediaLayout.y = previewY + mediaTopPad;
 	livingRoomMediaLayout.w = Math.max(1, previewW - mediaSidePad * 2);
@@ -405,10 +419,40 @@ export function layoutLivingRoomView(context, { instantTerminal = false } = {}) 
 	nextTvTerminalLineHeight = Math.max(18, Math.round(nextTvTerminalFontSize * 1.55));
 	nextTvTerminalStartX = terminalX + 12;
 	nextTvTerminalStartY = terminalY + 42;
+	const terminalSlideBandX = terminalX + 8;
+	const terminalSlideBandY = nextTvTerminalStartY - 9;
+	const terminalSlideBandW = Math.max(24, terminalW - 16);
+	const terminalSlideBandH = Math.max(30, Math.round(nextTvTerminalLineHeight * 2.25));
+	const terminalBodyTopY = terminalSlideBandY + terminalSlideBandH + 5;
+	const terminalBodyBottomY = terminalY + terminalH - 6;
 	livingRoomTerminalLayout.x = terminalX + 12;
 	livingRoomTerminalLayout.y = terminalY + 40;
 	livingRoomTerminalLayout.w = Math.max(70, terminalW - 24);
 	livingRoomTerminalLayout.h = Math.max(40, terminalH - 54);
+	livingRoomTerminalLayout.panelX = terminalX;
+	livingRoomTerminalLayout.panelY = terminalY;
+	livingRoomTerminalLayout.panelW = terminalW;
+	livingRoomTerminalLayout.panelH = terminalH;
+	livingRoomTerminalLayout.bodyTopY = terminalBodyTopY;
+	livingRoomTerminalLayout.bodyH = Math.max(24, terminalBodyBottomY - terminalBodyTopY);
+	if (tvTerminalScrollMask) {
+		tvTerminalScrollMask.clear();
+		tvTerminalScrollMask.beginFill(0xffffff, 1);
+		tvTerminalScrollMask.drawRect(
+			terminalX + 2,
+			terminalBodyTopY,
+			Math.max(8, terminalW - 4),
+			Math.max(8, terminalY + terminalH - 4 - terminalBodyTopY),
+		);
+		tvTerminalScrollMask.endFill();
+	}
+	if (terminalScrollState) {
+		terminalScrollState.viewportTop = terminalBodyTopY;
+		terminalScrollState.viewportH = Math.max(24, terminalBodyBottomY - terminalBodyTopY);
+		terminalScrollState.trackX = terminalX + terminalW - 8;
+		terminalScrollState.trackY = terminalBodyTopY + 2;
+		terminalScrollState.trackH = Math.max(16, terminalBodyBottomY - terminalBodyTopY - 4);
+	}
 	nextTvBroTitleBaseY = tvBroTitle.y;
 	nextTvBroSubBaseY = tvBroSub.y;
 	tvTerminalLines.visible = true;
@@ -416,6 +460,7 @@ export function layoutLivingRoomView(context, { instantTerminal = false } = {}) 
 	rebuildLivingRoomTerminalPanel({ instant: instantTerminal });
 	renderTerminalTypedText(true);
 	redrawLivingRoomDots();
+	updateTerminalScrollUi();
 
 	tvEmptyBg.clear();
 	tvEmptyScreen.alpha = 0;
@@ -444,10 +489,6 @@ export function layoutLivingRoomView(context, { instantTerminal = false } = {}) 
 	}
 
 	tvGlassReflection.clear();
-	const terminalSlideBandX = terminalX + 8;
-	const terminalSlideBandY = nextTvTerminalStartY - 9;
-	const terminalSlideBandW = Math.max(24, terminalW - 16);
-	const terminalSlideBandH = Math.max(30, Math.round(nextTvTerminalLineHeight * 2.25));
 	tvGlassReflection.beginFill(0xb0e6ff, 0.12);
 	tvGlassReflection.drawRoundedRect(
 		terminalSlideBandX,

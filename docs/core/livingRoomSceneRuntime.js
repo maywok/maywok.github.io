@@ -36,6 +36,7 @@ export function createLivingRoomSceneRuntime(options = {}) {
 		tvBroScreen,
 		tvEmptyScreen,
 		tvSlideDotNav,
+		tvSubsetTabBar = null,
 		tvMediaZoomHint,
 		tvScreensaverLayer,
 		mediaPopoutState,
@@ -328,6 +329,10 @@ export function createLivingRoomSceneRuntime(options = {}) {
 		tvBroScreen.alpha = 1;
 		tvEmptyScreen.alpha = 0;
 		tvSlideDotNav.visible = getLivingRoomDotCount() > 1;
+		if (tvSubsetTabBar) {
+			const tabsBlocked = mobileLayout && (livingRoomState.drawerOpen || drawerProgress > 0.05);
+			tvSubsetTabBar.eventMode = (tvSubsetTabBar.visible && reveal > 0.55 && !tabsBlocked) ? 'passive' : 'none';
+		}
 		tvMediaZoomHint.alpha = (mediaPopoutState.progress > 0.02 || mediaPopoutState.target > 0) ? 0 : 0.82;
 		stepLivingRoomBezelAnimation(dtSeconds);
 		applyPreviewHoverEffects(dtSeconds);
