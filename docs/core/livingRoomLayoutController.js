@@ -1,4 +1,4 @@
-import { layoutLivingRoomView } from './livingRoomLayoutEngine.js';
+import { layoutLivingRoomView } from './livingRoomLayoutEngine.js?v=112';
 
 export function createLivingRoomLayoutController(options = {}) {
 	const {

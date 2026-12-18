@@ -28,13 +28,13 @@ import { createTargetReactiveBackgroundRuntime } from './core/targetReactiveBack
 import { createPortfolioTransitionController } from './core/portfolioTransitionController.js';
 import { createLivingRoomMediaUiController } from './core/livingRoomMediaUiController.js';
 import { createLivingRoomMediaPopoutController } from './core/livingRoomMediaPopoutController.js';
-import { createLivingRoomLayoutController } from './core/livingRoomLayoutController.js';
-import { rebuildLivingRoomTerminalPanelView } from './core/livingRoomTerminalPanelBuilder.js';
+import { createLivingRoomLayoutController } from './core/livingRoomLayoutController.js?v=112';
+import { rebuildLivingRoomTerminalPanelView } from './core/livingRoomTerminalPanelBuilder.js?v=112';
 import { createLivingRoomAmbientController } from './core/livingRoomAmbientRuntime.js';
-import { createLivingRoomTapeDisplayController } from './core/livingRoomTapeDisplayRuntime.js';
+import { createLivingRoomTapeDisplayController } from './core/livingRoomTapeDisplayRuntime.js?v=112';
 import { createLivingRoomDisplayEffectsController } from './core/livingRoomDisplayEffectsRuntime.js';
-import { createLivingRoomSceneRuntime } from './core/livingRoomSceneRuntime.js';
-import { bindLivingRoomInteractionBindings } from './core/livingRoomInteractionBindings.js';
+import { createLivingRoomSceneRuntime } from './core/livingRoomSceneRuntime.js?v=112';
+import { bindLivingRoomInteractionBindings } from './core/livingRoomInteractionBindings.js?v=112';
 import { createLivingRoomTerminalTypingController } from './core/livingRoomTerminalTypingController.js';
 import { createLivingRoomTapeNode } from './core/livingRoomTapeNodeFactory.js';
 import {
@@ -42,8 +42,8 @@ import {
 	rebuildLivingRoomDotsView,
 	redrawLivingRoomSectionTabsView,
 	rebuildLivingRoomSectionTabsView,
-} from './core/livingRoomDotNavigation.js';
-import { createLivingRoomFlowController } from './core/livingRoomFlowController.js';
+} from './core/livingRoomDotNavigation.js?v=112';
+import { createLivingRoomFlowController } from './core/livingRoomFlowController.js?v=112';
 import { setupInputAudioBindings } from './core/inputAudioBindings.js';
 import { stepLauncherArcadeFrame, stepMoodReactiveBackgroundFrame } from './core/mainTickerRuntime.js';
 import { drawSystemCoreClock } from './core/systemCoreRenderer.js';
@@ -66,7 +66,7 @@ import {
 	PORTFOLIO_PROJECTS,
 	portfolioProjectsById,
 	VHS_TAPE_LIBRARY,
-} from './config/portfolioData.js';
+} from './config/portfolioData.js?v=112';
 import { createLivingRoomAmbientBlobConfigs } from './config/livingRoomAmbientConfig.js';
 import {
 	DEFAULT_TERMINAL_TEXT,

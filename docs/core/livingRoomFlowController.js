@@ -1,4 +1,4 @@
-import { isLivingRoomMobileWidth } from './livingRoomLayoutEngine.js';
+import { isLivingRoomMobileWidth } from './livingRoomLayoutEngine.js?v=112';
 
 export function createLivingRoomFlowController(options = {}) {
 	const {

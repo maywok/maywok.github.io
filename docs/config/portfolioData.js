@@ -30,7 +30,7 @@ export const PORTFOLIO_PROJECTS = [
 			{
 				type: PORTFOLIO_MEDIA_IMAGE,
 				src: './assets/images/logo.png',
-				title: 'masonwalker.tech',
+				title: 'masonwalker.work',
 				overview: 'Thanks for visiting my page! There might be some cool stuff if you poke around a bit :)',
 				design: '',
 				technical: '',

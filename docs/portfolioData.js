@@ -1,1 +1,1 @@
-export * from './config/portfolioData.js';
+export * from './config/portfolioData.js?v=112';
