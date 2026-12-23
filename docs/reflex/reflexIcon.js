@@ -3,24 +3,26 @@ import { createReflexGameOverlay } from './reflexGame.js';
 
 export async function createReflexIcon(app, world, options = {}) {
 	const {
-		backgroundWidth = 56,
-		backgroundHeight = 56,
-		backgroundCornerRadius = 12,
+		backgroundWidth: initialBackgroundWidth = 56,
+		backgroundHeight: initialBackgroundHeight = 56,
 		margin = 24,
 		scale = 1.0,
 		parallaxOffset = 6,
 		tiltAmount = 0.12,
 		screenScale = 1,
 		label = 'Reflex',
-		pixelFont = 'Minecraft, monospace',
+		pixelFont = '"Share Tech Mono", Minecraft, monospace',
 		panelFill = 0x2a1119,
 		panelFillAlpha = 0.92,
 		panelBorder = 0xff7f9d,
 		panelBorderAlpha = 0.94,
 		dockScreenX = null,
 		dockScreenY = null,
+		iconWorldSize = null,
 		onHoverChange = null,
 	} = options;
+	let backgroundWidth = initialBackgroundWidth;
+	let backgroundHeight = initialBackgroundHeight;
 
 	const playerIdleJsonUrl = './assets/spritesheet/json/blueNinjaIdle.json';
 	const playerIdleImageUrl = './assets/spritesheet/blueNinjaIdle.png';
@@ -64,7 +66,7 @@ export async function createReflexIcon(app, world, options = {}) {
 	const labelText = new PIXI.Text(label, {
 		fontFamily: pixelFont,
 		fontSize: 12,
-		fill: 0xeafbff,
+		fill: 0xffffff,
 		align: 'center',
 		letterSpacing: 1,
 	});
@@ -93,15 +95,16 @@ export async function createReflexIcon(app, world, options = {}) {
 	};
 
 	const drawPanel = () => {
+		const radius = Math.max(6, Math.round(Math.min(backgroundWidth, backgroundHeight) * 0.18));
 		panel.clear();
 		panel.beginFill(panelFill, panelFillAlpha);
-		panel.drawRoundedRect(-backgroundWidth / 2, -backgroundHeight / 2, backgroundWidth, backgroundHeight, backgroundCornerRadius);
+		panel.drawRoundedRect(-backgroundWidth / 2, -backgroundHeight / 2, backgroundWidth, backgroundHeight, radius);
 		panel.endFill();
 		panelBorderGraphic.clear();
 		panelBorderGraphic.lineStyle(1.5, panelBorder, panelBorderAlpha);
-		panelBorderGraphic.drawRoundedRect(-backgroundWidth / 2 + 1, -backgroundHeight / 2 + 1, backgroundWidth - 2, backgroundHeight - 2, Math.max(4, backgroundCornerRadius - 2));
+		panelBorderGraphic.drawRoundedRect(-backgroundWidth / 2 + 1, -backgroundHeight / 2 + 1, backgroundWidth - 2, backgroundHeight - 2, Math.max(4, radius - 2));
 		labelText.style.fontSize = Math.max(10, Math.round(backgroundWidth * 0.18));
-		labelText.position.set(0, backgroundHeight / 2 + 6);
+		labelText.position.set(0, backgroundHeight / 2 + 8);
 	};
 
 	const drawSword = () => {
@@ -149,6 +152,25 @@ export async function createReflexIcon(app, world, options = {}) {
 		ninjaStar.closePath();
 		ninjaStar.lineStyle({ width: 1.9, color: outline, alpha: 0.8, cap: PIXI.LINE_CAP.ROUND, join: PIXI.LINE_JOIN.ROUND });
 		ninjaStar.drawCircle(0, 0, rInner * 0.52);
+	};
+
+	const syncIconSize = () => {
+		const nextSize = typeof iconWorldSize === 'function' ? iconWorldSize() : iconWorldSize;
+		if (!Number.isFinite(nextSize) || nextSize <= 0) return;
+		if (Math.abs(nextSize - backgroundWidth) < 0.05 && Math.abs(nextSize - backgroundHeight) < 0.05) return;
+		backgroundWidth = nextSize;
+		backgroundHeight = nextSize;
+		drawPanel();
+		drawSword();
+		drawStar();
+		sizeToFit(idleSprite);
+		sizeToFit(runSprite);
+		if (state?.star) {
+			state.star.homeX = backgroundWidth * 0.24;
+			state.star.homeY = -backgroundHeight * 0.06;
+		}
+		state.radius = Math.max(backgroundWidth, backgroundHeight) * 0.5;
+		state.radiusScaled = state.radius * (container.scale?.x ?? 1);
 	};
 
 	drawPanel();
@@ -310,6 +332,7 @@ export async function createReflexIcon(app, world, options = {}) {
 	});
 
 	function layout(snap = true) {
+		syncIconSize();
 		const bounds = container.getLocalBounds();
 		const w = bounds.width * container.scale.x;
 		const h = bounds.height * container.scale.y;
@@ -425,7 +448,7 @@ export async function createReflexIcon(app, world, options = {}) {
 			resetStarDock();
 		}
 		const forcedScale = Number.isFinite(state.tennisScaleOverride) ? state.tennisScaleOverride : null;
-		const targetScale = forcedScale ?? (state.hovered ? scale * 1.05 : scale);
+		const targetScale = forcedScale ?? (state.hovered ? scale * 1.08 : scale);
 		state.currentScale += (targetScale - state.currentScale) * 0.18 * dt;
 		container.scale.set(state.currentScale);
 		state.radiusScaled = state.radius * state.currentScale;

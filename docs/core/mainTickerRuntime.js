@@ -50,10 +50,12 @@ export function stepMoodReactiveBackgroundFrame(context = {}) {
 	const targetLiquidGlowColor = mixColors(0x6ad8ff, 0xa5fff0, clamp01(0.3 + targetEnergy * 0.62));
 	const targetLiquidMistB = mixColors(0x10293f, 0x114156, clamp01(0.38 + targetEnergy * 0.42));
 	const targetLiquidMistC = mixColors(0x163045, 0x255d74, clamp01(0.3 + targetEnergy * 0.44));
-	const blendedLineColor = mixColors(FLOW_BASE.lineColor, moodCurrent.waveTint, clamp01(moodCurrent.waveMix));
-	const blendedGlowColor = mixColors(FLOW_BASE.glowColor, moodCurrent.waveTint, clamp01(moodCurrent.waveMix + 0.1));
-	const blendedMistB = mixColors(FLOW_BASE.mistColorB, moodCurrent.waveTint, clamp01(moodCurrent.waveMix * 0.38));
-	const blendedMistC = mixColors(FLOW_BASE.mistColorC, moodCurrent.particleColor, 0.5);
+	const waveBlend = clamp01(moodCurrent.waveMix);
+	const blendedLineColor = mixColors(FLOW_BASE.lineColor, moodCurrent.waveTint, waveBlend);
+	const blendedGlowColor = mixColors(FLOW_BASE.glowColor, moodCurrent.waveTint, clamp01(waveBlend + 0.12));
+	const blendedMistA = mixColors(FLOW_BASE.mistColorA, moodCurrent.waveTint, clamp01(waveBlend * 0.48));
+	const blendedMistB = mixColors(FLOW_BASE.mistColorB, moodCurrent.waveTint, clamp01(waveBlend * 0.62));
+	const blendedMistC = mixColors(FLOW_BASE.mistColorC, moodCurrent.particleColor, clamp01(0.38 + waveBlend * 0.42));
 	const surgedLineColor = mixColors(blendedLineColor, 0xff5fa8, transitionSurge * 0.24);
 	const surgedGlowColor = mixColors(blendedGlowColor, 0xff7fa8, transitionSurge * 0.3);
 	const targetLineColor = mixColors(surgedLineColor, targetLiquidLineColor, targetMix * (0.56 + targetPulse * 0.18));
@@ -66,7 +68,7 @@ export function stepMoodReactiveBackgroundFrame(context = {}) {
 		setFlowAmbience?.({
 			lineColor: targetLineColor,
 			glowColor: targetGlowColor,
-			mistColorA: FLOW_BASE.mistColorA,
+			mistColorA: blendedMistA,
 			mistColorB: targetMistB,
 			mistColorC: targetMistC,
 			sparkStrength: FLOW_BASE.sparkStrength

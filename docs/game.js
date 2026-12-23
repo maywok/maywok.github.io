@@ -1,9 +1,11 @@
 import { Player } from './core/player.js';
 import { createVines } from './core/vines.js';
-import { createBlogIcon } from './ui/blogIcon.js';
-import { createLinkedinIcon } from './ui/linkedinIcon.js';
-import { createReflexIcon } from './reflex/reflexIcon.js';
-import { createWalklatroIcon } from './walklatro/walklatroIcon.js';
+import { createBlogIcon } from './ui/blogIcon.js?v=127';
+import { createContactMessenger } from './ui/contactMessenger.js?v=119';
+import { createGameCursorOverlay } from './ui/gameCursorOverlay.js?v=124';
+import { createLinkedinIcon } from './ui/linkedinIcon.js?v=127';
+import { createReflexIcon } from './reflex/reflexIcon.js?v=127';
+import { createWalklatroIcon } from './walklatro/walklatroIcon.js?v=128';
 import { createCrimsonFlowBackground } from './rendering/background.js?v=7';
 import { BACKGROUND_QUALITY_MODE, createBackgroundQualityManager } from './config/backgroundQuality.js?v=4';
 import {
@@ -12,15 +14,14 @@ import {
 	createCRTScanlinesFilter,
 	updateCRTScanlinesFilter,
 } from './rendering/shaders.js';
-import { createPixelateFilter } from './rendering/pixelate.js';
-import { createAppLauncher } from './ui/appLauncher.js';
+import { createAppLauncher } from './ui/appLauncher.js?v=128';
 import { createSoundPanelUI } from './ui/soundPanel.js';
 import { createArcadeModeToggles } from './ui/arcadeModeToggles.js?v=102';
 import { createArcadeSweepControl } from './ui/arcadeSweepControl.js';
 import { createArcadeCountdownUi } from './ui/arcadeCountdownUi.js';
 import { createArcadePopupUi } from './ui/arcadePopupUi.js';
 import { createArcadeOverlayUi } from './ui/arcadeOverlayUi.js';
-import { createVineLab } from './core/vineLab.js';
+import { createVineLab } from './core/vineLab.js?v=128';
 import { createMoodRuntime } from './core/moodRuntime.js';
 import { createIconSfxMonitor } from './core/iconSfxMonitor.js';
 import { createArcadeTargetsRuntime } from './core/arcadeTargetsRuntime.js';
@@ -42,10 +43,10 @@ import {
 	rebuildLivingRoomDotsView,
 	redrawLivingRoomSectionTabsView,
 	rebuildLivingRoomSectionTabsView,
-} from './core/livingRoomDotNavigation.js?v=112';
+} from './core/livingRoomDotNavigation.js?v=128';
 import { createLivingRoomFlowController } from './core/livingRoomFlowController.js?v=112';
 import { setupInputAudioBindings } from './core/inputAudioBindings.js';
-import { stepLauncherArcadeFrame, stepMoodReactiveBackgroundFrame } from './core/mainTickerRuntime.js';
+import { stepLauncherArcadeFrame, stepMoodReactiveBackgroundFrame } from './core/mainTickerRuntime.js?v=113';
 import { drawSystemCoreClock } from './core/systemCoreRenderer.js';
 import { drawLockControlVisual } from './core/lockControlRenderer.js';
 import { applyDragEnabledMode } from './core/dragModeController.js';
@@ -54,7 +55,7 @@ import { createTennisModeController } from './core/tennisModeController.js';
 import { TENNIS_PHASE, TENNIS_WIN_SCORE, createInitialTennisState, createTennisModeOrchestrator } from './core/tennisModeOrchestrator.js?v=102';
 import { updateTennisModeFrame } from './core/tennisModeRuntime.js';
 import { THEMES, loadThemeKey, saveThemeKey } from './config/themeManager.js';
-import { createLauncherItems } from './config/launcherItems.js';
+import { createLauncherItems } from './config/launcherItems.js?v=122';
 import { createAudioController } from './audio/gameAudioController.js';
 import {
 	PORTFOLIO_MEDIA_IMAGE,
@@ -82,7 +83,7 @@ import {
 	HOVER_MOOD_DEBOUNCE_MS,
 	MOOD_REENABLE_DELAY_MS,
 	getMoodProfile,
-} from './config/moodConfig.js';
+} from './config/moodConfig.js?v=115';
 
 async function boot() {
 	try {
@@ -119,10 +120,20 @@ async function boot() {
 		let returnToTvAreaFromFullscreen = () => {};
 		let isFullscreenTvPlaybackActive = () => false;
 		let isScreenshotPopoutOpen = () => false;
-		const PORTFOLIO_LEFT_TITLE_FONT_FAMILY = 'Minecraft, monospace';
-		const PORTFOLIO_RIGHT_INFO_FONT_FAMILY = 'Minecraft, monospace';
+		let contactMessenger = {
+			open() {},
+			close() {},
+			isOpen: () => false,
+		};
+		let setInGameCursorVisible = () => {};
+		const PORTFOLIO_LEFT_TITLE_FONT_FAMILY = '"Share Tech Mono", Minecraft, monospace';
+		const PORTFOLIO_RIGHT_INFO_FONT_FAMILY = '"Share Tech Mono", Minecraft, monospace';
 		window.addEventListener('keydown', (event) => {
 			if (event.key !== 'Escape') return;
+			if (contactMessenger.isOpen()) {
+				contactMessenger.close();
+				return;
+			}
 			if (isScreenshotPopoutOpen()) return;
 			if (vineLabActive) {
 				closeVineLabNow();
@@ -141,6 +152,8 @@ async function boot() {
 				});
 				const loadRequestedFonts = Promise.allSettled([
 					document.fonts.load('16px "Minecraft"'),
+					document.fonts.load('16px "StarCrush"'),
+					document.fonts.load('16px "Share Tech Mono"'),
 				]);
 				const fontsReady = document.fonts.ready || Promise.resolve();
 				await Promise.race([
@@ -1279,6 +1292,16 @@ async function boot() {
 			});
 			placeLockButton();
 			applyDragEnabled(false);
+			contactMessenger = createContactMessenger({
+				app,
+				uiTopLayer,
+				onOpen: () => {
+					document.body.classList.add('contact-messenger-open');
+				},
+				onClose: () => {
+					document.body.classList.remove('contact-messenger-open');
+				},
+			});
 			let lastMouseWorld = { x: app.renderer.width / 2, y: app.renderer.height / 2 };
 
 			const getSlotPose = (slotIndex) => getIntroPoseForSlot(slotIndex);
@@ -1289,14 +1312,21 @@ async function boot() {
 			try {
 				const blogIconResult = await withTimeout(createBlogIcon(app, world, {
 					url: '/blog',
+					label: 'Contact',
+					moodKey: 'Contact',
+					previewTitleText: 'Messenger',
+					showPreview: false,
+					useHtmlPreview: false,
+					onTap: () => contactMessenger.open(),
 					screenScale: SCENE_SCALE,
 					onHoverChange: ({ hovered, key, container }) => setMoodHover(key, hovered, container),
 					dockScreenX: () => getSlotX(getExternalSlotIndex(0)),
 					dockScreenY: () => getSlotY(getExternalSlotIndex(0)),
-					panelFill: 0x2a1b12,
-					panelFillAlpha: 0.94,
-					panelBorder: 0xffb66d,
-					panelBorderAlpha: 0.95,
+					iconWorldSize: () => screenToWorldSize(getIntroPoseForSlot(getExternalSlotIndex(0)).size),
+					panelFill: 0x050807,
+					panelFillAlpha: 0.96,
+					panelBorder: 0x1cff73,
+					panelBorderAlpha: 0.96,
 					backgroundWidth: screenToWorldSize(getRingIconSize()),
 					backgroundHeight: screenToWorldSize(getRingIconSize()),
 				}), 6000, 'Blog icon');
@@ -1317,6 +1347,7 @@ async function boot() {
 					onHoverChange: ({ hovered, key, container }) => setMoodHover(key, hovered, container),
 					dockScreenX: () => getSlotX(getExternalSlotIndex(1)),
 					dockScreenY: () => getSlotY(getExternalSlotIndex(1)),
+					iconWorldSize: () => screenToWorldSize(getIntroPoseForSlot(getExternalSlotIndex(1)).size),
 					panelFill: 0x0c1c3a,
 					panelFillAlpha: 0.96,
 					panelBorder: 0x62bbff,
@@ -1340,6 +1371,7 @@ async function boot() {
 					onHoverChange: ({ hovered, key, container }) => setMoodHover(key, hovered, container),
 					dockScreenX: () => getSlotX(getExternalSlotIndex(2)),
 					dockScreenY: () => getSlotY(getExternalSlotIndex(2)),
+					iconWorldSize: () => screenToWorldSize(getIntroPoseForSlot(getExternalSlotIndex(2)).size),
 					panelFill: 0x2a1119,
 					panelFillAlpha: 0.95,
 					panelBorder: 0xff7f9d,
@@ -1363,6 +1395,7 @@ async function boot() {
 					onHoverChange: ({ hovered, key, container }) => setMoodHover(key, hovered, container),
 					dockScreenX: () => getSlotX(getExternalSlotIndex(3)),
 					dockScreenY: () => getSlotY(getExternalSlotIndex(3)),
+					iconWorldSize: () => screenToWorldSize(getIntroPoseForSlot(getExternalSlotIndex(3)).size),
 					panelFill: 0x1c1208,
 					panelFillAlpha: 0.96,
 					panelBorder: 0xf2c46f,
@@ -1517,12 +1550,23 @@ async function boot() {
 		else cursorContainer.addChild(cursorGlow, cursor);
 		cursorContainer.eventMode = 'none';
 		cursorContainer.scale.set(0.85);
-		cursorContainer.zIndex = 200;
-		const { filter: cursorPixelateFilter, update: updateCursorPixelate } = createPixelateFilter(app, { pixelSize: 2 });
-		cursorContainer.filters = [cursorPixelateFilter];
 		cursorContainer.zIndex = 5000;
 		cursorContainer.visible = SHOW_INGAME_CURSOR;
-		uiTopLayer.addChild(cursorContainer);
+		cursorContainer.renderable = false;
+		const cursorLayer = new PIXI.Container();
+		cursorLayer.eventMode = 'none';
+		cursorLayer.sortableChildren = true;
+		cursorLayer.zIndex = 20000;
+		cursorLayer.addChild(cursorContainer);
+		app.stage.addChild(cursorLayer);
+		const cursorOverlay = createGameCursorOverlay({
+			app,
+			cursorAnim,
+			cursorContainer,
+			cursorGlow,
+			getVisible: () => SHOW_INGAME_CURSOR,
+			frameSize: frameH,
+		});
 		const CURSOR_SPEED_IDLE = 0.09;
 		const CURSOR_SPEED_HOVER = 0.38;
 		const CURSOR_SPEED_CLICK = 1.45;
@@ -1537,8 +1581,9 @@ async function boot() {
 			clickBurst: 0,
 			domInteractive: false,
 		};
-		const setInGameCursorVisible = (visible) => {
+		setInGameCursorVisible = (visible) => {
 			cursorContainer.visible = SHOW_INGAME_CURSOR && Boolean(visible);
+			cursorOverlay.update();
 		};
 		window.addEventListener('pointerdown', (event) => {
 			if (event.pointerType === 'touch') return;
@@ -1843,7 +1888,7 @@ async function boot() {
 		const cartridgeTapesTab = new PIXI.Container();
 		const cartridgeTapesTabBg = new PIXI.Graphics();
 		const cartridgeTapesTabLabel = new PIXI.Text('TAPES', {
-			fontFamily: 'Minecraft, monospace',
+			fontFamily: PORTFOLIO_LEFT_TITLE_FONT_FAMILY,
 			fontSize: 9,
 			fill: 0xe8f6ff,
 			letterSpacing: 1,
@@ -1887,7 +1932,7 @@ async function boot() {
 		tvSubsetTabBar.visible = false;
 		tvSubsetTabBar.eventMode = 'passive';
 		const tvMediaZoomHint = new PIXI.Text('CLICK TO ZOOM', {
-			fontFamily: 'Minecraft, monospace',
+			fontFamily: PORTFOLIO_RIGHT_INFO_FONT_FAMILY,
 			fontSize: 8,
 			fill: 0x8fd8ff,
 			letterSpacing: 0.8,
@@ -2102,7 +2147,7 @@ async function boot() {
 		const tvEjectBtn = new PIXI.Container();
 		const tvEjectBtnBg = new PIXI.Graphics();
 		const tvEjectBtnLabel = new PIXI.Text('EJECT', {
-			fontFamily: 'Minecraft, monospace',
+			fontFamily: PORTFOLIO_LEFT_TITLE_FONT_FAMILY,
 			fontSize: 9,
 			fill: 0xf4e5cc,
 			letterSpacing: 1,
@@ -2146,7 +2191,7 @@ async function boot() {
 		const livingRoomBackBtn = new PIXI.Container();
 		const livingRoomBackBg = new PIXI.Graphics();
 		const livingRoomBackLabel = new PIXI.Text('BACK', {
-			fontFamily: 'Minecraft, monospace',
+			fontFamily: PORTFOLIO_LEFT_TITLE_FONT_FAMILY,
 			fontSize: 10,
 			fill: 0xf4e5cc,
 			letterSpacing: 1,
@@ -2158,7 +2203,7 @@ async function boot() {
 		const livingRoomFocusBtn = new PIXI.Container();
 		const livingRoomFocusBg = new PIXI.Graphics();
 		const livingRoomFocusLabel = new PIXI.Text('FOCUS', {
-			fontFamily: 'Minecraft, monospace',
+			fontFamily: PORTFOLIO_LEFT_TITLE_FONT_FAMILY,
 			fontSize: 10,
 			fill: 0xf4e5cc,
 			letterSpacing: 1,
@@ -2211,14 +2256,14 @@ async function boot() {
 		fullscreenTvContentLayer.eventMode = 'static';
 		const fullscreenTvContentBg = new PIXI.Graphics();
 		const fullscreenTvContentTitle = new PIXI.Text('BRO MEME FEED', {
-			fontFamily: 'Minecraft, monospace',
+			fontFamily: PORTFOLIO_LEFT_TITLE_FONT_FAMILY,
 			fontSize: 20,
 			fill: 0xf5ecdb,
 			letterSpacing: 1,
 		});
 		fullscreenTvContentTitle.anchor.set(0.5, 0.5);
 		const fullscreenTvContentSub = new PIXI.Text('fullscreen playback', {
-			fontFamily: 'Minecraft, monospace',
+			fontFamily: PORTFOLIO_RIGHT_INFO_FONT_FAMILY,
 			fontSize: 11,
 			fill: 0xd4c0a4,
 			letterSpacing: 1,
@@ -2227,7 +2272,7 @@ async function boot() {
 		const fullscreenExitBtn = new PIXI.Container();
 		const fullscreenExitBtnBg = new PIXI.Graphics();
 		const fullscreenExitBtnLabel = new PIXI.Text('EXIT TO TV', {
-			fontFamily: 'Minecraft, monospace',
+			fontFamily: PORTFOLIO_LEFT_TITLE_FONT_FAMILY,
 			fontSize: 10,
 			fill: 0xf4e5cc,
 			letterSpacing: 1,
@@ -2250,7 +2295,7 @@ async function boot() {
 		mediaPopoutSprite.anchor.set(0.5);
 		const mediaPopoutGloss = new PIXI.Graphics();
 		const mediaPopoutHint = new PIXI.Text('Click outside or press ESC', {
-			fontFamily: 'Minecraft, monospace',
+			fontFamily: PORTFOLIO_RIGHT_INFO_FONT_FAMILY,
 			fontSize: 10,
 			fill: 0xb7dfff,
 			letterSpacing: 0.8,
@@ -2781,6 +2826,7 @@ async function boot() {
 					sections,
 					maxWidth: widthKey,
 					isMobile: livingRoomSectionTabsLastMobile,
+					fontFamily: PORTFOLIO_RIGHT_INFO_FONT_FAMILY,
 					onSectionSelected: (index) => {
 						setLivingRoomSection(index, { instantTerminal: true, userInitiated: true });
 					},
@@ -3414,6 +3460,9 @@ async function boot() {
 		const SWING_DAMP = 0.995;
 		const SWING_GRAVITY = 18.0;
 		window.addEventListener('keydown', (e) => {
+			const typingTarget = e.target instanceof HTMLElement
+				&& (e.target.closest('input, textarea, select') || e.target.isContentEditable);
+			if (contactMessenger.isOpen() || typingTarget) return;
 			if (e.code === 'KeyP') {
 				if (!livingRoomActive && !vineLabActive && !portfolioEntryTransition.active && !vineLabTransition.active) {
 					startPortfolioEntryTransition();
@@ -3542,7 +3591,6 @@ async function boot() {
 					`dpr: ${dpr.toFixed(2)}`;
 			}
 			updateCRTScanlinesFilter({ uniforms: crtScanlinesUniforms }, app, dtFrames / 60);
-			updateCursorPixelate();
 			const seconds = dtFrames / 60;
 			updateCursorMotion(seconds);
 			const lockEase = Math.min(1, seconds * 14);
@@ -3555,6 +3603,7 @@ async function boot() {
 			}
 			arcadeModeToggles.update(seconds);
 			soundPanelUi.update(seconds);
+			contactMessenger.update?.();
 			let transitionWipePhase = 0;
 			let keepLivingRoomJitter = false;
 			const portfolioStep = portfolioTransitionController.step(seconds, {
@@ -4126,6 +4175,9 @@ async function boot() {
 				}
 			}
 		});
+		app.ticker.add(() => {
+			cursorOverlay.update();
+		});
 
 		window.setTimeout(() => {
 			backgroundQualityManager.startRuntimeMonitoring(app.ticker, {
@@ -4180,6 +4232,7 @@ async function boot() {
 			layoutLinkedinIcon();
 			layoutReflexIcon();
 			layoutWalklatroIcon();
+			contactMessenger.resize?.();
 		}
 		window.addEventListener('resize', onResize);
 		// Run once after first paint so initial sizing is correct.

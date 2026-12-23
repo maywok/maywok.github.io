@@ -72,13 +72,13 @@ export function createVineLab(app, options = {}) {
 	const exitBtn = new PIXI.Container();
 	const exitBtnBg = new PIXI.Graphics();
 	const exitBtnLabel = new PIXI.Text('EXIT', {
-		fontFamily: 'Minecraft, monospace',
+		fontFamily: '"Share Tech Mono", Minecraft, monospace',
 		fontSize: 10,
 		fill: 0xe8fffa,
 		letterSpacing: 1,
 	});
 	const panelTitle = new PIXI.Text('LAB // SANDBOX', {
-		fontFamily: 'Minecraft, monospace',
+		fontFamily: '"Share Tech Mono", Minecraft, monospace',
 		fontSize: 12,
 		fill: 0xe8fffa,
 		letterSpacing: 1,
@@ -88,14 +88,14 @@ export function createVineLab(app, options = {}) {
 	const terminalContent = new PIXI.Container();
 	const terminalMask = new PIXI.Graphics();
 	const controlsText = new PIXI.Text('', {
-		fontFamily: 'Minecraft, monospace',
+		fontFamily: '"Share Tech Mono", Minecraft, monospace',
 		fontSize: 10,
 		fill: 0xb6d1df,
 		letterSpacing: 0.5,
 		lineHeight: 14,
 	});
 	const logLineStyle = {
-		fontFamily: 'Minecraft, monospace',
+		fontFamily: '"Share Tech Mono", Minecraft, monospace',
 		fontSize: 10,
 		fill: 0x9fffd8,
 		letterSpacing: 0.4,

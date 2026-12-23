@@ -7,9 +7,8 @@ export async function createLinkedinIcon(app, world, options = {}) {
 		hoverJsonUrl = './assets/spritesheet/json/hoverlinkedin.json',
 		frozenImageUrl = './assets/spritesheet/linkedin.png',
 		hoverImageUrl = './assets/spritesheet/hoverlinkedin.png',
-		backgroundWidth = 56,
-		backgroundHeight = 56,
-		backgroundCornerRadius = 12,
+		backgroundWidth: initialBackgroundWidth = 56,
+		backgroundHeight: initialBackgroundHeight = 56,
 		margin = 24,
 		animationSpeed = 0.12,
 		scale = 1.0,
@@ -17,15 +16,18 @@ export async function createLinkedinIcon(app, world, options = {}) {
 		tiltAmount = 0.12,
 		screenScale = 1,
 		label = 'LinkedIn',
-		pixelFont = 'Minecraft, monospace',
+		pixelFont = '"Share Tech Mono", Minecraft, monospace',
 		panelFill = 0x0c1c3a,
 		panelFillAlpha = 0.92,
 		panelBorder = 0x62bbff,
 		panelBorderAlpha = 0.94,
 		dockScreenX = null,
 		dockScreenY = null,
+		iconWorldSize = null,
 		onHoverChange = null,
 	} = options;
+	let backgroundWidth = initialBackgroundWidth;
+	let backgroundHeight = initialBackgroundHeight;
 
 	function extractFrameIndex(name) {
 		const match = name.match(/(\d+)(?!.*\d)/);
@@ -61,10 +63,13 @@ export async function createLinkedinIcon(app, world, options = {}) {
 	hoverSprite.animationSpeed = animationSpeed;
 	const baseTextureWidth = frozenTextures?.[0]?.width || frozenSprite.width || 1;
 	const baseTextureHeight = frozenTextures?.[0]?.height || frozenSprite.height || 1;
-	const targetSize = Math.min(backgroundWidth, backgroundHeight) * 0.78;
-	const scaleFactor = targetSize / Math.max(baseTextureWidth, baseTextureHeight);
-	frozenSprite.scale.set(scaleFactor);
-	hoverSprite.scale.set(scaleFactor);
+	const fitLinkedinSprites = () => {
+		const targetSize = Math.min(backgroundWidth, backgroundHeight) * 0.78;
+		const scaleFactor = targetSize / Math.max(baseTextureWidth, baseTextureHeight);
+		frozenSprite.scale.set(scaleFactor);
+		hoverSprite.scale.set(scaleFactor);
+	};
+	fitLinkedinSprites();
 	frozenSprite.play();
 	hoverSprite.visible = false;
 	hoverSprite.stop();
@@ -76,22 +81,41 @@ export async function createLinkedinIcon(app, world, options = {}) {
 	const labelText = new PIXI.Text(label, {
 		fontFamily: pixelFont,
 		fontSize: 12,
-		fill: 0xeafbff,
+		fill: 0xffffff,
 		align: 'center',
 		letterSpacing: 1,
 	});
 	labelText.anchor.set(0.5, 0);
 
 	function drawPanel() {
+		const radius = Math.max(6, Math.round(Math.min(backgroundWidth, backgroundHeight) * 0.18));
 		panel.clear();
 		panel.beginFill(panelFill, panelFillAlpha);
-		panel.drawRoundedRect(-backgroundWidth / 2, -backgroundHeight / 2, backgroundWidth, backgroundHeight, backgroundCornerRadius);
+		panel.drawRoundedRect(-backgroundWidth / 2, -backgroundHeight / 2, backgroundWidth, backgroundHeight, radius);
 		panel.endFill();
 		panelBorderGraphic.clear();
 		panelBorderGraphic.lineStyle(1.5, panelBorder, panelBorderAlpha);
-		panelBorderGraphic.drawRoundedRect(-backgroundWidth / 2 + 1, -backgroundHeight / 2 + 1, backgroundWidth - 2, backgroundHeight - 2, Math.max(4, backgroundCornerRadius - 2));
+		panelBorderGraphic.drawRoundedRect(-backgroundWidth / 2 + 1, -backgroundHeight / 2 + 1, backgroundWidth - 2, backgroundHeight - 2, Math.max(4, radius - 2));
 		labelText.style.fontSize = Math.max(10, Math.round(backgroundWidth * 0.18));
-		labelText.position.set(0, backgroundHeight / 2 + 6);
+		labelText.position.set(0, backgroundHeight / 2 + 8);
+	}
+
+	function syncIconSize() {
+		const nextSize = typeof iconWorldSize === 'function' ? iconWorldSize() : iconWorldSize;
+		if (!Number.isFinite(nextSize) || nextSize <= 0) return;
+		if (Math.abs(nextSize - backgroundWidth) < 0.05 && Math.abs(nextSize - backgroundHeight) < 0.05) return;
+		backgroundWidth = nextSize;
+		backgroundHeight = nextSize;
+		drawPanel();
+		fitLinkedinSprites();
+		container.hitArea = new PIXI.Rectangle(
+			-backgroundWidth / 2,
+			-backgroundHeight / 2,
+			backgroundWidth,
+			backgroundHeight + 22,
+		);
+		state.radius = Math.max(backgroundWidth, backgroundHeight) * 0.5;
+		state.radiusScaled = state.radius * (container.scale?.x ?? 1);
 	}
 
 	function drawLinkOrnament(time = 0, intensity = 0.5) {
@@ -216,6 +240,7 @@ export async function createLinkedinIcon(app, world, options = {}) {
 	});
 
 	function layout(snap = true) {
+		syncIconSize();
 		const bounds = container.getLocalBounds();
 		const w = bounds.width * container.scale.x;
 		const h = bounds.height * container.scale.y;
@@ -282,7 +307,7 @@ export async function createLinkedinIcon(app, world, options = {}) {
 		cardMotion.update();
 		drawLinkOrnament(app.ticker.lastTime * 0.001, state.hovered ? 1 : 0.45);
 		const forcedScale = Number.isFinite(state.tennisScaleOverride) ? state.tennisScaleOverride : null;
-		const targetScale = forcedScale ?? (state.hovered ? scale * 1.05 : scale);
+		const targetScale = forcedScale ?? (state.hovered ? scale * 1.08 : scale);
 		state.currentScale += (targetScale - state.currentScale) * 0.18 * dt;
 		container.scale.set(state.currentScale);
 		state.radiusScaled = state.radius * state.currentScale;

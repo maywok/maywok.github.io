@@ -1,6 +1,6 @@
 * { box-sizing: border-box; }
 :root {
-    --pixel-font: "Minecraft", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+    --pixel-font: "Share Tech Mono", "Minecraft", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
     --neon: #22f3c8;
     --neon-soft: rgba(34,243,200,0.28);
     --neon-softer: rgba(34,243,200,0.18);
@@ -25,6 +25,14 @@
 @font-face {
     font-family: "StarCrush";
     src: url("./assets/fonts/Star Crush.ttf") format("truetype");
+    font-weight: normal;
+    font-style: normal;
+    font-display: swap;
+}
+
+@font-face {
+    font-family: "Share Tech Mono";
+    src: url("./assets/fonts/ShareTechMono-Regular.ttf") format("truetype");
     font-weight: normal;
     font-style: normal;
     font-display: swap;
@@ -223,6 +231,161 @@ main { padding: 24px; }
     touch-action: none;
 }
 #game-root, .crt, .crt canvas { cursor: none !important; }
+body.ingame-cursor-active,
+body.ingame-cursor-active * { cursor: none !important; }
+#game-cursor {
+    position: fixed;
+    left: 0;
+    top: 0;
+    z-index: 1600;
+    pointer-events: none;
+    transform: translate(-50%, -50%);
+    background-repeat: no-repeat;
+    image-rendering: pixelated;
+    image-rendering: crisp-edges;
+    will-change: left, top, width, height, background-position;
+}
+#game-cursor[hidden] { display: none !important; }
+.contact-messenger[hidden] { display: none !important; }
+.contact-messenger {
+    position: fixed;
+    z-index: 1300;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    box-sizing: border-box;
+    background: rgba(4, 12, 10, 0.92);
+    color: #d7ffe9;
+    font-family: var(--pixel-font), ui-monospace, monospace;
+    pointer-events: auto;
+}
+.contact-messenger-buddy {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 8px 8px;
+    border-bottom: 1px solid rgba(28, 255, 115, 0.28);
+    flex: 0 0 auto;
+}
+.contact-messenger-avatar {
+    width: 34px;
+    height: 34px;
+    display: grid;
+    place-items: center;
+    background: #0d241c;
+    color: #9dffd8;
+    border: 1px solid #1cff73;
+    font-size: 11px;
+}
+.contact-messenger-buddy-name { font-size: 12px; color: #eafff4; }
+.contact-messenger-buddy-status {
+    margin-top: 4px;
+    font-size: 10px;
+    color: #7dffb0;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+.contact-messenger-buddy-status span {
+    width: 7px;
+    height: 7px;
+    background: #3dcc55;
+}
+.contact-messenger-log {
+    flex: 1 1 auto;
+    min-height: 88px;
+    overflow: auto;
+    padding: 8px;
+    background:
+        linear-gradient(rgba(4, 12, 10, 0.2), rgba(4, 12, 10, 0.2)),
+        repeating-linear-gradient(0deg, rgba(28, 255, 115, 0.05) 0 1px, transparent 1px 3px);
+    border-bottom: 1px solid rgba(28, 255, 115, 0.22);
+}
+.contact-messenger-system {
+    margin-bottom: 8px;
+    font-size: 10px;
+    color: #7aa890;
+    text-align: center;
+}
+.contact-messenger-bubble {
+    max-width: 88%;
+    margin-bottom: 8px;
+    padding: 6px 7px;
+    border: 1px solid rgba(28, 255, 115, 0.28);
+    font-size: 11px;
+    line-height: 1.35;
+}
+.contact-messenger-bubble p { margin: 4px 0 0; }
+.contact-messenger-bubble-meta {
+    font-size: 10px;
+    color: #8fd9b4;
+}
+.contact-messenger-bubble.is-them {
+    background: rgba(16, 42, 34, 0.95);
+    margin-right: auto;
+}
+.contact-messenger-bubble.is-me {
+    background: rgba(28, 48, 22, 0.95);
+    margin-left: auto;
+}
+.contact-messenger-form {
+    display: grid;
+    gap: 6px;
+    padding: 8px;
+    flex: 0 0 auto;
+}
+.contact-messenger-field {
+    display: grid;
+    gap: 3px;
+    font-size: 10px;
+    color: #9dffd8;
+}
+.contact-messenger-field input,
+.contact-messenger-field textarea {
+    width: 100%;
+    border: 1px solid rgba(28, 255, 115, 0.45);
+    background: #081410;
+    color: #eafff4;
+    font-family: inherit;
+    font-size: 11px;
+    padding: 6px 7px;
+    resize: none;
+    cursor: text;
+}
+.contact-messenger-honey {
+    position: absolute;
+    left: -9999px;
+    width: 1px;
+    height: 1px;
+    opacity: 0;
+}
+.contact-messenger-actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+.contact-messenger-status {
+    margin: 0;
+    font-size: 10px;
+    color: #8fd9b4;
+}
+.contact-messenger-status[data-kind="error"] { color: #ff8d9a; }
+.contact-messenger-status[data-kind="ok"] { color: #7dffb0; }
+.contact-messenger-send {
+    min-width: 76px;
+    padding: 6px 10px;
+    border: 1px solid #1cff73;
+    background: #0d241c;
+    color: #d7ffe9;
+    font-family: inherit;
+    font-size: 11px;
+    cursor: pointer;
+}
+.contact-messenger-send:disabled {
+    opacity: 0.6;
+    cursor: wait;
+}
 
 .icon-bar, .bubble, .hero, .section, .app { display: none; }
 

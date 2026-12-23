@@ -201,7 +201,7 @@ export function rebuildLivingRoomSectionTabsView(options = {}) {
 		sections = [],
 		maxWidth = 300,
 		isMobile = false,
-		fontFamily = 'Minecraft, monospace',
+		fontFamily = '"Share Tech Mono", Minecraft, monospace',
 		onSectionSelected = () => {},
 		onRedraw = () => {},
 	} = options;

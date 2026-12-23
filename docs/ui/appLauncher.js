@@ -6,7 +6,7 @@ export function createAppLauncher(app, world, options = {}) {
 		screenToWorldX,
 		screenToWorldY,
 		screenToWorldSize,
-		pixelFont = 'Minecraft, monospace',
+		pixelFont = '"Share Tech Mono", Minecraft, monospace',
 		layoutProvider = null,
 		onHoverChange = null,
 		canGrabIcon = null,
@@ -156,14 +156,14 @@ export function createAppLauncher(app, world, options = {}) {
 		const label = new PIXI.Text(displayName, {
 			fontFamily: pixelFont,
 			fontSize: 12,
-			fill: item.labelColor ?? 0xeafbff,
+			fill: 0xffffff,
 			align: 'center',
 			letterSpacing: 1,
 		});
 		label.anchor.set(0.5, 0);
 
 		const glyph = new PIXI.Text(item.glyph || displayName?.[0] || '', {
-			fontFamily: pixelFont,
+			fontFamily: 'Minecraft, monospace',
 			fontSize: 22,
 			fill: item.glyphColor ?? 0x0b1714,
 			align: 'center',
@@ -657,7 +657,7 @@ export function createAppLauncher(app, world, options = {}) {
 		const centerY = app.renderer.height * 0.54;
 		const spacing = Math.max(92, Math.min(136, app.renderer.height * 0.19));
 		const startY = centerY - spacing;
-		const iconSize = Math.max(58, Math.min(82, app.renderer.height * 0.11));
+		const iconSize = Math.max(58, Math.min(84, app.renderer.height * 0.108));
 		const leftX = Math.max(96, Math.min(168, app.renderer.width * 0.11));
 
 		icons.forEach((icon, idx) => {

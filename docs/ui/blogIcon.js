@@ -1,319 +1,180 @@
 import { createCardMotion } from '../core/cardMotion.js';
 
+const MAIL_PIXELS = [
+	'##################',
+	'#................#',
+	'#.#............#.#',
+	'#..##........##..#',
+	'#....##....##....#',
+	'#......####......#',
+	'#................#',
+	'#................#',
+	'#................#',
+	'##################',
+];
+
 export async function createBlogIcon(app, world, options = {}) {
 	const {
 		url = '/blog',
-		frozenJsonUrl = './assets/spritesheet/json/frozenMug.json',
-		hoverJsonUrl = './assets/spritesheet/json/hoverMug.json',
-		frozenImageUrl = './assets/spritesheet/frozenMug.png',
-		hoverImageUrl = './assets/spritesheet/hoverMug.png',
-		backgroundUrl = './assets/images/background.gif',
-		backgroundJsonUrl = null,
-		backgroundWidth = 56,
-		backgroundHeight = 56,
-		backgroundCornerRadius = 12,
+		backgroundWidth: initialBackgroundWidth = 56,
+		backgroundHeight: initialBackgroundHeight = 56,
 		margin = 24,
-		animationSpeed = 0.12,
 		scale = 1.0,
 		parallaxOffset = 6,
-		backgroundParallax = 3,
 		tiltAmount = 0.12,
 		screenScale = 1,
-		label = 'Blog',
-		pixelFont = 'Minecraft, monospace',
-		panelFill = 0x24170f,
-		panelFillAlpha = 0.92,
-		panelBorder = 0xffb66d,
-		panelBorderAlpha = 0.94,
-		previewWidth = 240,
-		previewHeight = 150,
-		previewCornerRadius = 0,
-		previewOffsetX = 170,
-		previewOffsetY = -80,
-		useHtmlPreview = true,
+		label = 'Contact',
+		moodKey = 'Contact',
+		onTap = null,
+		pixelFont = '"Share Tech Mono", Minecraft, monospace',
+		panelFill = 0x050807,
+		panelFillAlpha = 0.96,
+		panelBorder = 0x1cff73,
+		panelBorderAlpha = 0.96,
+		showPreview = false,
 		dockScreenX = null,
 		dockScreenY = null,
+		iconWorldSize = null,
 		onHoverChange = null,
 	} = options;
+	let backgroundWidth = initialBackgroundWidth;
+	let backgroundHeight = initialBackgroundHeight;
 
-	function extractFrameIndex(name) {
-		const match = name.match(/(\d+)(?!.*\d)/);
-		return match ? Number(match[1]) : 0;
-	}
-
-	function buildTextures(data, imageUrl) {
-		const baseTexture = PIXI.BaseTexture.from(imageUrl);
-		const frames = Object.entries(data.frames || {}).map(([name, value]) => ({
-			name,
-			frame: value.frame,
-		}));
-		frames.sort((a, b) => extractFrameIndex(a.name) - extractFrameIndex(b.name));
-		return frames.map(({ frame }) => new PIXI.Texture(
-			baseTexture,
-			new PIXI.Rectangle(frame.x, frame.y, frame.w, frame.h),
-		));
-	}
-
-	const [frozenData, hoverData, backgroundData] = await Promise.all([
-		fetch(frozenJsonUrl).then((r) => r.json()),
-		fetch(hoverJsonUrl).then((r) => r.json()),
-		backgroundJsonUrl ? fetch(backgroundJsonUrl).then((r) => r.json()) : Promise.resolve(null),
-	]);
-	await PIXI.Assets.load([frozenImageUrl, hoverImageUrl, backgroundUrl]);
-
-	const frozenTextures = buildTextures(frozenData, frozenImageUrl);
-	const hoverTextures = buildTextures(hoverData, hoverImageUrl);
-	let backgroundSprite = null;
-	if (backgroundData) {
-		const backgroundTextures = buildTextures(backgroundData, backgroundUrl);
-		const animatedBg = new PIXI.AnimatedSprite(backgroundTextures);
-		animatedBg.animationSpeed = animationSpeed;
-		animatedBg.play();
-		backgroundSprite = animatedBg;
-	} else {
-		backgroundSprite = new PIXI.Sprite(PIXI.Texture.from(backgroundUrl));
-	}
-	backgroundSprite.anchor.set(0.5);
-	backgroundSprite.width = previewWidth;
-	backgroundSprite.height = previewHeight;
-	if (useHtmlPreview) {
-		backgroundSprite.visible = false;
-	}
-	const frozenSprite = new PIXI.AnimatedSprite(frozenTextures);
-	const hoverSprite = new PIXI.AnimatedSprite(hoverTextures);
-	frozenSprite.anchor.set(0.5);
-	hoverSprite.anchor.set(0.5);
-	frozenSprite.animationSpeed = animationSpeed;
-	hoverSprite.animationSpeed = animationSpeed;
-	const baseTextureWidth = frozenTextures?.[0]?.width || frozenSprite.width || 1;
-	const baseTextureHeight = frozenTextures?.[0]?.height || frozenSprite.height || 1;
-	const targetSize = Math.min(backgroundWidth, backgroundHeight) * 0.78;
-	const scaleFactor = targetSize / Math.max(baseTextureWidth, baseTextureHeight);
-	frozenSprite.scale.set(scaleFactor);
-	hoverSprite.scale.set(scaleFactor);
-	frozenSprite.play();
-	hoverSprite.visible = false;
-	hoverSprite.stop();
-
+	const accent = panelBorder;
 	const container = new PIXI.Container();
+	const glow = new PIXI.Graphics();
 	const panel = new PIXI.Graphics();
+	const scanlines = new PIXI.Graphics();
+	const scanMask = new PIXI.Graphics();
+	scanMask.renderable = false;
 	const panelBorderGraphic = new PIXI.Graphics();
-	const steamOrnament = new PIXI.Graphics();
+	const mailIcon = new PIXI.Graphics();
+	const cursor = new PIXI.Graphics();
+	cursor.visible = false;
 	const labelText = new PIXI.Text(label, {
 		fontFamily: pixelFont,
 		fontSize: 12,
-		fill: 0xeafbff,
+		fill: 0xffffff,
 		align: 'center',
 		letterSpacing: 1,
 	});
 	labelText.anchor.set(0.5, 0);
 
+	const faceLayer = new PIXI.Container();
+	faceLayer.addChild(mailIcon, cursor);
+
+	function drawMail(hovered = false) {
+		mailIcon.clear();
+		cursor.clear();
+		const cols = MAIL_PIXELS[0].length;
+		const rows = MAIL_PIXELS.length;
+		const pixel = Math.max(1.6, Math.min(backgroundWidth, backgroundHeight) * 0.034);
+		const mailW = cols * pixel;
+		const mailH = rows * pixel;
+		const cursorW = pixel * 4.2;
+		const cursorH = Math.max(2, pixel * 0.9);
+		const gap = pixel * 1.4;
+		const groupW = hovered ? mailW + gap + cursorW : mailW;
+		const originX = -groupW / 2;
+		const originY = -mailH / 2 + (hovered ? -backgroundHeight * 0.02 : backgroundHeight * 0.02);
+		mailIcon.beginFill(accent, hovered ? 1 : 0.94);
+		for (let row = 0; row < rows; row++) {
+			const line = MAIL_PIXELS[row];
+			for (let col = 0; col < cols; col++) {
+				if (line[col] !== '#') continue;
+				mailIcon.drawRect(originX + col * pixel, originY + row * pixel, pixel + 0.2, pixel + 0.2);
+			}
+		}
+		mailIcon.endFill();
+		cursor.beginFill(accent, 1);
+		cursor.drawRect(originX + mailW + gap, originY + mailH - cursorH, cursorW, cursorH);
+		cursor.endFill();
+	}
+
 	function drawPanel() {
+		const radius = Math.max(6, Math.round(Math.min(backgroundWidth, backgroundHeight) * 0.18));
+		glow.clear();
+		glow.beginFill(accent, 0.1);
+		glow.drawRoundedRect(-backgroundWidth / 2 - 3, -backgroundHeight / 2 - 3, backgroundWidth + 6, backgroundHeight + 6, radius + 2);
+		glow.endFill();
+
 		panel.clear();
 		panel.beginFill(panelFill, panelFillAlpha);
-		panel.drawRoundedRect(-backgroundWidth / 2, -backgroundHeight / 2, backgroundWidth, backgroundHeight, backgroundCornerRadius);
+		panel.drawRoundedRect(-backgroundWidth / 2, -backgroundHeight / 2, backgroundWidth, backgroundHeight, radius);
 		panel.endFill();
-		panelBorderGraphic.clear();
-		panelBorderGraphic.lineStyle(1.5, panelBorder, panelBorderAlpha);
-		panelBorderGraphic.drawRoundedRect(-backgroundWidth / 2 + 1, -backgroundHeight / 2 + 1, backgroundWidth - 2, backgroundHeight - 2, Math.max(4, backgroundCornerRadius - 2));
-		labelText.style.fontSize = Math.max(10, Math.round(backgroundWidth * 0.18));
-		labelText.position.set(0, backgroundHeight / 2 + 6);
-	}
 
-	function drawSteam(time = 0, intensity = 1) {
-		const rise = Math.sin(time * 1.7) * (backgroundHeight * 0.03) * intensity;
-		const sway = Math.sin(time * 2.1) * (backgroundWidth * 0.02) * intensity;
-		const topY = -backgroundHeight * 0.62 + rise;
-		const color = 0xffd7b2;
-		steamOrnament.clear();
-		steamOrnament.lineStyle(1.6, color, 0.78 + 0.14 * intensity);
-		for (let i = 0; i < 3; i++) {
-			const x = (-1 + i) * backgroundWidth * 0.18;
-			steamOrnament.moveTo(x, -backgroundHeight * 0.28);
-			steamOrnament.quadraticCurveTo(
-				x - backgroundWidth * 0.06 + sway * (0.4 + i * 0.22),
-				-backgroundHeight * 0.42,
-				x + sway,
-				topY,
-			);
+		scanMask.clear();
+		scanMask.beginFill(0xffffff, 1);
+		scanMask.drawRoundedRect(-backgroundWidth / 2 + 2, -backgroundHeight / 2 + 2, backgroundWidth - 4, backgroundHeight - 4, Math.max(4, radius - 2));
+		scanMask.endFill();
+
+		scanlines.clear();
+		const lineGap = Math.max(3, Math.round(backgroundHeight * 0.055));
+		for (let y = -backgroundHeight / 2 + 3; y < backgroundHeight / 2 - 2; y += lineGap) {
+			scanlines.beginFill(accent, 0.065);
+			scanlines.drawRect(-backgroundWidth / 2 + 3, y, backgroundWidth - 6, 1);
+			scanlines.endFill();
 		}
-	}
-	drawPanel();
-	drawSteam(0, 0.5);
+		scanlines.mask = scanMask;
 
-	const faceLayer = new PIXI.Container();
-	faceLayer.addChild(steamOrnament, frozenSprite, hoverSprite);
-	container.addChild(panel, panelBorderGraphic, faceLayer, labelText);
+		panelBorderGraphic.clear();
+		panelBorderGraphic.lineStyle(1.5, accent, panelBorderAlpha);
+		panelBorderGraphic.drawRoundedRect(
+			-backgroundWidth / 2 + 1,
+			-backgroundHeight / 2 + 1,
+			backgroundWidth - 2,
+			backgroundHeight - 2,
+			Math.max(4, radius - 2),
+		);
+
+		labelText.style.fontSize = Math.max(10, Math.round(backgroundWidth * 0.18));
+		labelText.style.fill = 0xffffff;
+		labelText.position.set(0, backgroundHeight / 2 + 8);
+		drawMail(false);
+	}
+
+	function syncIconSize() {
+		const nextSize = typeof iconWorldSize === 'function' ? iconWorldSize() : iconWorldSize;
+		if (!Number.isFinite(nextSize) || nextSize <= 0) return;
+		if (Math.abs(nextSize - backgroundWidth) < 0.05 && Math.abs(nextSize - backgroundHeight) < 0.05) return;
+		backgroundWidth = nextSize;
+		backgroundHeight = nextSize;
+		drawPanel();
+		container.hitArea = new PIXI.Rectangle(
+			-backgroundWidth / 2,
+			-backgroundHeight / 2,
+			backgroundWidth,
+			backgroundHeight + 22,
+		);
+		state.radius = Math.max(backgroundWidth, backgroundHeight) * 0.5;
+		state.radiusScaled = state.radius * (container.scale?.x ?? 1);
+	}
+
+	drawPanel();
+	container.addChild(glow, panel, scanlines, scanMask, panelBorderGraphic, faceLayer, labelText);
 	container.scale.set(scale);
-	const motionLayers = [
-		{ target: frozenSprite, strength: parallaxOffset * 0.55 },
-		{ target: hoverSprite, strength: parallaxOffset },
-		{ target: steamOrnament, strength: parallaxOffset * 0.7 },
-	];
+	container.hitArea = new PIXI.Rectangle(
+		-backgroundWidth / 2,
+		-backgroundHeight / 2,
+		backgroundWidth,
+		backgroundHeight + 22,
+	);
+
 	const cardMotion = createCardMotion(container, {
 		width: backgroundWidth,
 		height: backgroundHeight,
 		tiltAmount,
 		tiltTarget: faceLayer,
-		layers: motionLayers,
+		layers: [
+			{ target: mailIcon, strength: parallaxOffset * 0.7 },
+			{ target: cursor, strength: parallaxOffset * 0.85 },
+		],
 	});
 
-	const preview = new PIXI.Container();
-	const previewBg = new PIXI.Graphics();
-	const previewBorder = new PIXI.Graphics();
-	const previewMask = new PIXI.Graphics();
-	const previewTitle = new PIXI.Text('Blog Preview', {
-		fontFamily: pixelFont,
-		fontSize: 11,
-		fill: 0x0b130f,
-		align: 'left',
-		letterSpacing: 1,
-	});
-	previewTitle.anchor.set(0, 0.5);
-	const previewChrome = new PIXI.Graphics();
-	const previewButtons = [new PIXI.Graphics(), new PIXI.Graphics(), new PIXI.Graphics()];
-	const previewStripes = new PIXI.Graphics();
-
-	const chromeHeight = Math.max(18, Math.round(previewHeight * 0.18));
-	const chromeAlpha = 0.9;
-	const windowFill = 0x000000;
-	const windowAlpha = 0.86;
-	const windowBorder = 0x1cff73;
-	const windowBorderAlpha = 0.7;
-	const buttonLight = 0xffffff;
-	const chromeGradientTexture = (() => {
-		const canvas = document.createElement('canvas');
-		canvas.width = 1;
-		canvas.height = Math.max(1, chromeHeight);
-		const ctx = canvas.getContext('2d');
-		if (!ctx) return null;
-		const grad = ctx.createLinearGradient(0, 0, 0, canvas.height);
-		grad.addColorStop(0, '#33ff7a');
-		grad.addColorStop(1, '#0aa34a');
-		ctx.fillStyle = grad;
-		ctx.fillRect(0, 0, canvas.width, canvas.height);
-		return PIXI.Texture.from(canvas);
-	})();
-
-	previewMask.beginFill(0xffffff, 1);
-	previewMask.drawRect(-previewWidth / 2, -previewHeight / 2 + chromeHeight, previewWidth, previewHeight - chromeHeight);
-	previewMask.endFill();
-	backgroundSprite.mask = previewMask;
-	backgroundSprite.position.set(0, chromeHeight / 2 + 6);
-
-	previewBg.beginFill(windowFill, windowAlpha);
-	previewBg.drawRect(-previewWidth / 2, -previewHeight / 2, previewWidth, previewHeight);
-	previewBg.endFill();
-	previewBorder.lineStyle(1.5, windowBorder, windowBorderAlpha);
-	previewBorder.drawRect(-previewWidth / 2 + 1, -previewHeight / 2 + 1, previewWidth - 2, previewHeight - 2);
-
-	previewChrome.clear();
-	if (chromeGradientTexture) {
-		previewChrome.beginTextureFill({ texture: chromeGradientTexture, alpha: chromeAlpha });
-		previewChrome.drawRect(-previewWidth / 2 + 1, -previewHeight / 2 + 1, previewWidth - 2, chromeHeight + 1);
-		previewChrome.endFill();
-	} else {
-		previewChrome.beginFill(windowBorder, chromeAlpha);
-		previewChrome.drawRect(-previewWidth / 2 + 1, -previewHeight / 2 + 1, previewWidth - 2, chromeHeight + 1);
-		previewChrome.endFill();
-	}
-
-	const iconSize = Math.max(6, Math.round(chromeHeight * 0.46));
-	const iconGap = Math.max(4, Math.round(iconSize * 0.6));
-	const iconRight = previewWidth / 2 - 10;
-	const iconY = -previewHeight / 2 + Math.round((chromeHeight - iconSize) / 2) + 1;
-	previewButtons.forEach((btn, index) => {
-		btn.clear();
-		btn.beginFill(buttonLight, 0.95);
-		btn.drawRect(0, 0, iconSize, iconSize);
-		btn.endFill();
-		btn.position.set(iconRight - iconSize * (index + 1) - iconGap * index, iconY);
-	});
-
-	function drawPreviewStripes() {
-		previewStripes.clear();
-	}
-
-	previewTitle.position.set(-previewWidth / 2 + 10, -previewHeight / 2 + Math.round(chromeHeight / 2) + 1);
-
-	preview.addChild(previewBg, previewBorder, previewChrome, previewTitle, backgroundSprite, previewMask);
-	previewButtons.forEach((btn) => preview.addChild(btn));
-	preview.visible = false;
-	preview.alpha = 0;
-	preview.scale.set(0.96);
-	preview.eventMode = 'none';
-	world.addChild(preview);
-
-	let htmlPreview = null;
-	let htmlPreviewBody = null;
-	if (useHtmlPreview && typeof document !== 'undefined') {
-		const styleId = 'mw-preview-style';
-		if (!document.getElementById(styleId)) {
-			const style = document.createElement('style');
-			style.id = styleId;
-			style.textContent = `
-@keyframes mwPreviewStripe {
-  0% { background-position: 0 0; }
-  50% { background-position: 40px -20px; }
-  100% { background-position: 0 0; }
-}
-`;
-			document.head.appendChild(style);
-		}
-		htmlPreview = document.createElement('div');
-		htmlPreview.style.position = 'absolute';
-		htmlPreview.style.left = '0px';
-		htmlPreview.style.top = '0px';
-		htmlPreview.style.opacity = '0';
-		htmlPreview.style.pointerEvents = 'none';
-		htmlPreview.style.zIndex = '20';
-		htmlPreview.style.display = 'none';
-		htmlPreview.style.boxSizing = 'border-box';
-
-		htmlPreviewBody = document.createElement('div');
-		htmlPreviewBody.style.position = 'absolute';
-		htmlPreviewBody.style.left = '0px';
-		htmlPreviewBody.style.top = '0px';
-		htmlPreviewBody.style.right = '0px';
-		htmlPreviewBody.style.bottom = '0px';
-		htmlPreviewBody.style.overflow = 'hidden';
-		htmlPreviewBody.style.background = '#000';
-
-		let resolvedUrl = url;
-		try {
-			resolvedUrl = new URL(url, window.location.origin).toString();
-		} catch (_) {
-			resolvedUrl = url;
-		}
-		const iframe = document.createElement('iframe');
-		iframe.src = resolvedUrl;
-		iframe.loading = 'lazy';
-		iframe.referrerPolicy = 'no-referrer';
-		iframe.style.width = '100%';
-		iframe.style.height = '100%';
-		iframe.style.border = '0';
-		iframe.style.background = '#000';
-		iframe.style.pointerEvents = 'none';
-
-		const bodyStripes = document.createElement('div');
-		const htmlPreviewScale = 0.4;
-		const htmlPreviewZoom = 1 / htmlPreviewScale;
-		iframe.style.transformOrigin = '0 0';
-		iframe.style.transform = `scale(${htmlPreviewScale})`;
-		iframe.style.width = `${htmlPreviewZoom * 100}%`;
-		iframe.style.height = `${htmlPreviewZoom * 100}%`;
-
-		htmlPreviewBody.appendChild(iframe);
-		htmlPreview.appendChild(htmlPreviewBody);
-		const root = document.getElementById('game-root');
-		(root || document.body).appendChild(htmlPreview);
-	}
 	const state = {
 		hovered: false,
 		base: { x: 0, y: 0 },
 		free: { x: 0, y: 0 },
-		previewAlpha: 0,
-		previewTarget: 0,
 		currentScale: scale,
 		phase: Math.random() * 6.28,
 		dragEnabled: false,
@@ -359,35 +220,39 @@ export async function createBlogIcon(app, world, options = {}) {
 		return (screenY - cy) / screenScale + cy;
 	};
 
+	const setHoveredVisual = (hovered) => {
+		state.hovered = hovered;
+		drawMail(hovered);
+		cursor.visible = hovered;
+		cursor.alpha = 1;
+		glow.alpha = hovered ? 1 : 0.7;
+		panelBorderGraphic.alpha = hovered ? 1 : 0.92;
+	};
+
 	container.eventMode = 'static';
 	container.cursor = 'pointer';
 	container.on('pointerover', () => {
 		if (state.dragEnabled) return;
-		state.hovered = true;
-		state.previewTarget = 1;
-		preview.visible = true;
-		onHoverChange?.({ hovered: true, key: 'Blog', container });
-		frozenSprite.visible = false;
-		hoverSprite.visible = true;
-		hoverSprite.gotoAndPlay(0);
+		setHoveredVisual(true);
+		onHoverChange?.({ hovered: true, key: moodKey, container });
 	});
 	container.on('pointermove', (event) => {
 		if (state.dragEnabled) return;
-		if (!hoverSprite.visible) return;
+		if (!state.hovered) return;
 		cardMotion.onPointerMove(event);
 	});
 	container.on('pointerout', () => {
-		state.hovered = false;
-		state.previewTarget = 0;
-		onHoverChange?.({ hovered: false, key: 'Blog', container });
-		hoverSprite.stop();
-		hoverSprite.visible = false;
-		frozenSprite.visible = true;
-		frozenSprite.play();
+		setHoveredVisual(false);
+		onHoverChange?.({ hovered: false, key: moodKey, container });
 		cardMotion.reset();
 	});
 	container.on('pointertap', () => {
 		if (state.dragEnabled) return;
+		setHoveredVisual(false);
+		if (typeof onTap === 'function') {
+			onTap();
+			return;
+		}
 		window.open(url, '_blank', 'noopener');
 	});
 	container.on('pointerdown', (event) => {
@@ -400,6 +265,7 @@ export async function createBlogIcon(app, world, options = {}) {
 	});
 
 	function layout(snap = true) {
+		syncIconSize();
 		const bounds = container.getLocalBounds();
 		const w = bounds.width * container.scale.x;
 		const h = bounds.height * container.scale.y;
@@ -419,7 +285,6 @@ export async function createBlogIcon(app, world, options = {}) {
 		}
 		if (snap) {
 			container.position.set(worldX, worldY);
-			preview.position.set(worldX + previewOffsetX / screenScale, worldY + previewOffsetY / screenScale);
 		}
 	}
 
@@ -449,7 +314,6 @@ export async function createBlogIcon(app, world, options = {}) {
 			container.position.set(nextX, nextY);
 			state.free.x = container.position.x;
 			state.free.y = container.position.y;
-			preview.position.set(container.position.x + previewOffsetX / screenScale, container.position.y + previewOffsetY / screenScale);
 		});
 		app.stage.on('pointerup', () => {
 			if (state.dragging) {
@@ -469,9 +333,13 @@ export async function createBlogIcon(app, world, options = {}) {
 	app.ticker.add((dt) => {
 		cardMotion.update();
 		const time = app.ticker.lastTime * 0.001;
-		drawSteam(time, state.hovered ? 1 : 0.55);
+		if (state.hovered) {
+			cursor.visible = Math.floor(time * 2.2) % 2 === 0;
+		} else {
+			cursor.visible = false;
+		}
 		const forcedScale = Number.isFinite(state.tennisScaleOverride) ? state.tennisScaleOverride : null;
-		const targetScale = forcedScale ?? (state.hovered ? scale * 1.05 : scale);
+		const targetScale = forcedScale ?? (state.hovered ? scale * 1.08 : scale);
 		state.currentScale += (targetScale - state.currentScale) * 0.18 * dt;
 		container.scale.set(state.currentScale);
 		state.radiusScaled = state.radius * state.currentScale;
@@ -509,7 +377,6 @@ export async function createBlogIcon(app, world, options = {}) {
 			const targetY = state.base.y - popOut + bob;
 			container.position.x += (targetX - container.position.x) * 0.12 * dt;
 			container.position.y += (targetY - container.position.y) * 0.12 * dt;
-			preview.position.set(container.position.x + previewOffsetX / screenScale, container.position.y + previewOffsetY / screenScale);
 			state.angVel = 0;
 			state.angle += (0 - state.angle) * 0.2 * dt;
 			container.rotation = state.angle;
@@ -531,7 +398,6 @@ export async function createBlogIcon(app, world, options = {}) {
 				container.position.x = mouse.x + state.grabOffset.x;
 				container.position.y = mouse.y + state.grabOffset.y;
 			}
-			preview.position.set(container.position.x + previewOffsetX / screenScale, container.position.y + previewOffsetY / screenScale);
 		}
 		if (state.dragEnabled && (state.dragging || state.grabbed)) {
 			state.angVel += (-state.angle) * SPIN.upright * dtSeconds;
@@ -601,54 +467,12 @@ export async function createBlogIcon(app, world, options = {}) {
 					state.angVel = 0;
 				}
 			}
-			preview.position.set(container.position.x + previewOffsetX / screenScale, container.position.y + previewOffsetY / screenScale);
-		} else {
-			preview.position.set(container.position.x + previewOffsetX / screenScale, container.position.y + previewOffsetY / screenScale);
 		}
 		if (state.dragEnabled) {
 			state.angVel *= Math.pow(SPIN.damp, dtSeconds * 60);
 			state.angVel = Math.max(-SPIN.max, Math.min(SPIN.max, state.angVel));
 			state.angle += state.angVel * dtSeconds;
 			container.rotation = state.angle;
-		}
-		state.previewAlpha += (state.previewTarget - state.previewAlpha) * 0.12 * dt;
-		preview.alpha = state.previewAlpha;
-		preview.scale.set(0.96 + 0.04 * state.previewAlpha);
-		if (state.previewAlpha <= 0.02 && !state.previewTarget) {
-			preview.visible = !useHtmlPreview ? false : preview.visible;
-		}
-		drawPreviewStripes();
-		const rgbTime = app.ticker.lastTime * 0.00025;
-		previewButtons.forEach((btn, index) => {
-			const phase = rgbTime + index * 0.6;
-			const r = Math.round(128 + 127 * Math.sin(phase));
-			const g = Math.round(128 + 127 * Math.sin(phase + 2.094));
-			const b = Math.round(128 + 127 * Math.sin(phase + 4.188));
-			btn.tint = (r << 16) | (g << 8) | b;
-		});
-		if (htmlPreview) {
-			const root = document.getElementById('game-root');
-			const rect = (root || app.view).getBoundingClientRect();
-			const scaleX = rect.width / app.renderer.width;
-			const scaleY = rect.height / app.renderer.height;
-			const cx = app.renderer.width / 2;
-			const cy = app.renderer.height / 2;
-			const screenX = (preview.position.x - cx) * screenScale + cx;
-			const screenY = (preview.position.y - cy) * screenScale + cy;
-			const previewScale = preview.scale?.x || 1;
-			const scaledPreviewWidth = previewWidth * previewScale;
-			const scaledPreviewHeight = previewHeight * previewScale;
-			const scaledChromeHeight = chromeHeight * previewScale;
-			const contentW = (previewWidth - 4) * previewScale * scaleX;
-			const contentH = (previewHeight - chromeHeight - 4) * previewScale * scaleY;
-			const contentLeft = rect.left + (screenX - scaledPreviewWidth / 2 + 2 * previewScale) * scaleX;
-			const contentTop = rect.top + (screenY - scaledPreviewHeight / 2 + scaledChromeHeight + 2 * previewScale) * scaleY;
-			htmlPreview.style.left = `${contentLeft}px`;
-			htmlPreview.style.top = `${contentTop}px`;
-			htmlPreview.style.width = `${contentW}px`;
-			htmlPreview.style.height = `${contentH}px`;
-			htmlPreview.style.opacity = `${state.previewAlpha}`;
-			htmlPreview.style.display = (state.previewAlpha > 0.01 || state.previewTarget) ? 'block' : 'none';
 		}
 	});
 
@@ -666,21 +490,9 @@ export async function createBlogIcon(app, world, options = {}) {
 		}
 		state.lastDragTime = 0;
 		state.grabbed = false;
-		state.hovered = false;
-		state.previewTarget = 0;
-		state.previewAlpha = 0;
-		preview.alpha = 0;
-		preview.visible = false;
-		hoverSprite.stop();
-		hoverSprite.visible = false;
-		frozenSprite.visible = true;
-		frozenSprite.play();
+		setHoveredVisual(false);
 		cardMotion.reset();
-		if (wasHovered) onHoverChange?.({ hovered: false, key: 'Blog', container });
-		if (htmlPreview) {
-			htmlPreview.style.opacity = '0';
-			htmlPreview.style.display = 'none';
-		}
+		if (wasHovered) onHoverChange?.({ hovered: false, key: moodKey, container });
 		if (!state.dragEnabled) {
 			state.free.x = state.base.x;
 			state.free.y = state.base.y;

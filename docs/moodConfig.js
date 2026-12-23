@@ -1,1 +1,1 @@
-export * from './config/moodConfig.js';
+export * from './config/moodConfig.js?v=115';

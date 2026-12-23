@@ -3,24 +3,26 @@ import { createWalklatroOverlay } from './walklatroGame.js';
 
 export async function createWalklatroIcon(app, world, options = {}) {
 	const {
-		backgroundWidth = 56,
-		backgroundHeight = 56,
-		backgroundCornerRadius = 12,
+		backgroundWidth: initialBackgroundWidth = 56,
+		backgroundHeight: initialBackgroundHeight = 56,
 		margin = 24,
 		scale = 1.0,
 		parallaxOffset = 6,
 		tiltAmount = 0.12,
 		screenScale = 1,
 		label = 'Walklatro',
-		pixelFont = 'Minecraft, monospace',
+		pixelFont = '"Share Tech Mono", Minecraft, monospace',
 		panelFill = 0x1c1208,
 		panelFillAlpha = 0.92,
 		panelBorder = 0xf2c46f,
 		panelBorderAlpha = 0.94,
 		dockScreenX = null,
 		dockScreenY = null,
+		iconWorldSize = null,
 		onHoverChange = null,
 	} = options;
+	let backgroundWidth = initialBackgroundWidth;
+	let backgroundHeight = initialBackgroundHeight;
 
 	const colors = {
 		red: 0xff5667,
@@ -37,7 +39,7 @@ export async function createWalklatroIcon(app, world, options = {}) {
 	const labelText = new PIXI.Text(label, {
 		fontFamily: pixelFont,
 		fontSize: 12,
-		fill: 0xeafbff,
+		fill: 0xffffff,
 		align: 'center',
 		letterSpacing: 1,
 	});
@@ -54,20 +56,20 @@ export async function createWalklatroIcon(app, world, options = {}) {
 		card.drawRoundedRect(-w / 2, -h / 2, w, h, 6);
 		card.endFill();
 		const rank = new PIXI.Text('A', {
-			fontFamily: pixelFont,
+			fontFamily: 'Minecraft, monospace',
 			fontSize: Math.max(8, Math.round(w * 0.22)),
 			fill: color,
 		});
 		rank.position.set(-w / 2 + 6, -h / 2 + 4);
 		const suit = new PIXI.Text(symbol, {
-			fontFamily: pixelFont,
+			fontFamily: 'Minecraft, monospace',
 			fontSize: Math.max(10, Math.round(w * 0.28)),
 			fill: color,
 		});
 		suit.anchor.set(0.5);
 		suit.position.set(0, 4);
 		const footer = new PIXI.Text('A', {
-			fontFamily: pixelFont,
+			fontFamily: 'Minecraft, monospace',
 			fontSize: Math.max(8, Math.round(w * 0.2)),
 			fill: color,
 		});
@@ -78,18 +80,25 @@ export async function createWalklatroIcon(app, world, options = {}) {
 		return card;
 	};
 
-	const backCard = drawCard(colors.teal, '♦', -6, 4);
-	const frontCard = drawCard(colors.red, '♥', 6, -4);
-	iconLayer.addChild(backCard, frontCard);
+	let backCard = null;
+	let frontCard = null;
+	const rebuildCards = () => {
+		iconLayer.removeChildren().forEach((child) => child.destroy({ children: true }));
+		backCard = drawCard(colors.teal, '♦', -6, 4);
+		frontCard = drawCard(colors.red, '♥', 6, -4);
+		iconLayer.addChild(backCard, frontCard);
+	};
+	rebuildCards();
 
 	const drawPanel = () => {
+		const radius = Math.max(6, Math.round(Math.min(backgroundWidth, backgroundHeight) * 0.18));
 		panel.clear();
 		panel.beginFill(panelFill, panelFillAlpha);
-		panel.drawRoundedRect(-backgroundWidth / 2, -backgroundHeight / 2, backgroundWidth, backgroundHeight, backgroundCornerRadius);
+		panel.drawRoundedRect(-backgroundWidth / 2, -backgroundHeight / 2, backgroundWidth, backgroundHeight, radius);
 		panel.endFill();
 		panelBorderGraphic.clear();
 		panelBorderGraphic.lineStyle(1.5, panelBorder, panelBorderAlpha);
-		panelBorderGraphic.drawRoundedRect(-backgroundWidth / 2 + 1, -backgroundHeight / 2 + 1, backgroundWidth - 2, backgroundHeight - 2, Math.max(4, backgroundCornerRadius - 2));
+		panelBorderGraphic.drawRoundedRect(-backgroundWidth / 2 + 1, -backgroundHeight / 2 + 1, backgroundWidth - 2, backgroundHeight - 2, Math.max(4, radius - 2));
 		panelOrnament.clear();
 		panelOrnament.beginFill(0xf6dfad, 0.85);
 		const pipOffsetX = backgroundWidth * 0.34;
@@ -101,7 +110,19 @@ export async function createWalklatroIcon(app, world, options = {}) {
 		panelOrnament.drawCircle(pipOffsetX, pipOffsetY, pipSize);
 		panelOrnament.endFill();
 		labelText.style.fontSize = Math.max(9, Math.round(backgroundWidth * 0.18));
-		labelText.position.set(0, backgroundHeight / 2 + 6);
+		labelText.position.set(0, backgroundHeight / 2 + 8);
+	};
+
+	const syncIconSize = () => {
+		const nextSize = typeof iconWorldSize === 'function' ? iconWorldSize() : iconWorldSize;
+		if (!Number.isFinite(nextSize) || nextSize <= 0) return;
+		if (Math.abs(nextSize - backgroundWidth) < 0.05 && Math.abs(nextSize - backgroundHeight) < 0.05) return;
+		backgroundWidth = nextSize;
+		backgroundHeight = nextSize;
+		drawPanel();
+		rebuildCards();
+		state.radius = Math.max(backgroundWidth, backgroundHeight) * 0.5;
+		state.radiusScaled = state.radius * (container.scale?.x ?? 1);
 	};
 
 	drawPanel();
@@ -204,6 +225,7 @@ export async function createWalklatroIcon(app, world, options = {}) {
 	});
 
 	function layout(snap = true) {
+		syncIconSize();
 		const bounds = container.getLocalBounds();
 		const w = bounds.width * container.scale.x;
 		const h = bounds.height * container.scale.y;
@@ -270,7 +292,7 @@ export async function createWalklatroIcon(app, world, options = {}) {
 	app.ticker.add((dt) => {
 		cardMotion.update();
 		const forcedScale = Number.isFinite(state.tennisScaleOverride) ? state.tennisScaleOverride : null;
-		const targetScale = forcedScale ?? (state.hovered ? scale * 1.05 : scale);
+		const targetScale = forcedScale ?? (state.hovered ? scale * 1.08 : scale);
 		state.currentScale += (targetScale - state.currentScale) * 0.18 * dt;
 		container.scale.set(state.currentScale);
 		state.radiusScaled = state.radius * state.currentScale;
